@@ -1,5 +1,6 @@
 //! The web demo's Rig agent, with a bounded, stateless Responses API transport.
 //! CLI and experiment entry points continue to use the separate Codex runner.
+pub(crate) mod cost_observation;
 mod rig_runtime;
 mod transport;
 use crate::{
@@ -14,7 +15,7 @@ use reqwest::{
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
-use std::{io::Read, path::Path, sync::Arc, time::Duration};
+use std::{ffi::OsStr, io::Read, path::Path, sync::Arc, time::Duration};
 
 const ENDPOINT: &str = "https://api.openai.com/v1/responses";
 const MODEL: &str = "gpt-6.1-sol";
@@ -28,6 +29,8 @@ const MAX_OUTPUT_TOKENS: usize = 4096;
 const MAX_INPUT_TOKENS: u64 = 300_000;
 const MAX_COUNT_BYTES: usize = 16 * 1024;
 const MOCK_KEY: &str = "coa-local-test-key";
+const PROJECT_SPEND_ENV: &str = "COA_OPENAI_ENFORCED_PROJECT_ID";
+const MONTHLY_SPEND_ENV: &str = "COA_DEMO_MONTHLY_BUDGET_FILE";
 pub type Search = Arc<dyn Fn(&str, usize, DemoSearchMethod) -> Result<Value, String> + Send + Sync>;
 
 #[derive(Clone)]
@@ -38,7 +41,26 @@ pub struct ResponsesRunner {
     search: Search,
     timeout: Duration,
     offline: bool,
-    budget: Option<Arc<crate::demo_budget::AttemptBudget>>,
+    spend_control: SpendControl,
+}
+
+#[derive(Clone)]
+enum SpendControl {
+    Unconfigured,
+    AttemptLedger(Arc<crate::demo_budget::AttemptBudget>),
+    MonthlyBudget(Arc<crate::demo_monthly_budget::MonthlyBudget>),
+    OpenAiProject(HeaderValue),
+}
+
+impl SpendControl {
+    fn name(&self) -> &'static str {
+        match self {
+            Self::Unconfigured => "unconfigured",
+            Self::AttemptLedger(_) => "attempt_ledger",
+            Self::MonthlyBudget(_) => "monthly_budget",
+            Self::OpenAiProject(_) => "openai_project",
+        }
+    }
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -89,14 +111,27 @@ impl ResponsesRunner {
             search,
             timeout: TIMEOUT,
             offline,
-            budget: None,
+            spend_control: SpendControl::Unconfigured,
         })
     }
     pub fn from_env(search: Search) -> Result<Self, String> {
+        let project = std::env::var_os(PROJECT_SPEND_ENV);
+        let monthly_budget = std::env::var_os(MONTHLY_SPEND_ENV);
+        if monthly_budget.is_some()
+            && (project.is_some() || std::env::var_os("COA_DEMO_BUDGET_FILE").is_some())
+        {
+            return Err("budget: Kies één gebruiksbudget voor de antwoordservice.".into());
+        }
         if let Ok(url) = std::env::var("COA_RESPONSES_TEST_URL") {
             if !cfg!(debug_assertions) || !url.starts_with("http://") {
                 return Err(
                     "runtime: Testconfiguratie is alleen lokaal in een debugbuild toegestaan."
+                        .into(),
+                );
+            }
+            if project.is_some() || monthly_budget.is_some() {
+                return Err(
+                    "budget: Een lokale test gebruikt geen gebruiksbudget voor de publieke demo."
                         .into(),
                 );
             }
@@ -113,7 +148,29 @@ impl ResponsesRunner {
                     .ok_or("runtime: Ongeldige testdeadline.")?;
                 runner.timeout = Duration::from_millis(milliseconds);
             }
-            runner.budget = configured_budget(false)?;
+            runner.spend_control = configured_attempt_ledger(false)?;
+            return Ok(runner);
+        }
+        if let Some(path) = monthly_budget {
+            let key_file = std::env::var_os("COA_OPENAI_API_KEY_FILE")
+                .filter(|_| std::env::var_os("OPENAI_API_KEY").is_none())
+                .ok_or("budget: Het maandbudget vereist een eigen API-sleutelbestand.")?;
+            let budget = crate::demo_monthly_budget::MonthlyBudget::open(Path::new(&path))
+                .map_err(|_| "budget: Het gebruiksbudget is niet beschikbaar of al in gebruik.")?;
+            let mut runner = Self::new(read_key(Path::new(&key_file))?, ENDPOINT, search)?;
+            runner.spend_control = SpendControl::MonthlyBudget(Arc::new(budget));
+            return Ok(runner);
+        }
+        if let Some(project) = project {
+            if std::env::var_os("COA_DEMO_BUDGET_FILE").is_some() {
+                return Err("budget: Kies één gebruiksbudget voor de antwoordservice.".into());
+            }
+            let project = project_header(&project)?;
+            let key_file = std::env::var_os("COA_OPENAI_API_KEY_FILE")
+                .filter(|_| std::env::var_os("OPENAI_API_KEY").is_none())
+                .ok_or("budget: Het OpenAI-projectbudget vereist een eigen API-sleutelbestand.")?;
+            let mut runner = Self::new(read_key(Path::new(&key_file))?, ENDPOINT, search)?;
+            runner.spend_control = SpendControl::OpenAiProject(project);
             return Ok(runner);
         }
         let key = match std::env::var("OPENAI_API_KEY")
@@ -127,11 +184,17 @@ impl ResponsesRunner {
             },
         };
         let mut runner = Self::new(key, ENDPOINT, search)?;
-        runner.budget = configured_budget(true)?;
+        runner.spend_control = configured_attempt_ledger(true)?;
         Ok(runner)
     }
+    pub fn supports_local_benchmarks(&self) -> bool {
+        !matches!(
+            self.spend_control,
+            SpendControl::OpenAiProject(_) | SpendControl::MonthlyBudget(_)
+        )
+    }
     pub fn configuration(&self) -> Value {
-        json!({"provider":"openai","transport":"responses_api","runtime":RUNTIME_VERSION,"model":MODEL,"reasoning_effort":"low","store":false,"prompt_version":"responses-activity-v4","max_searches":MAX_SEARCHES,"max_provider_requests":MAX_PROVIDER_REQUESTS,"max_input_token_preflights":MAX_PROVIDER_REQUESTS,"max_input_tokens_per_request":MAX_INPUT_TOKENS,"budget_policy_version":crate::demo_budget::POLICY_VERSION,"max_output_tokens_per_request":MAX_OUTPUT_TOKENS,"timeout_ms":self.timeout.as_millis(),"offline_mock":self.offline})
+        json!({"provider":"openai","transport":"responses_api","runtime":RUNTIME_VERSION,"model":MODEL,"reasoning_effort":"low","store":false,"prompt_version":"responses-activity-v4","max_searches":MAX_SEARCHES,"max_provider_requests":MAX_PROVIDER_REQUESTS,"max_input_token_preflights":MAX_PROVIDER_REQUESTS,"max_input_tokens_per_request":MAX_INPUT_TOKENS,"budget_policy_version":crate::demo_budget::POLICY_VERSION,"spend_control":self.spend_control.name(),"max_output_tokens_per_request":MAX_OUTPUT_TOKENS,"timeout_ms":self.timeout.as_millis(),"offline_mock":self.offline})
     }
     pub async fn run(
         &self,
@@ -187,19 +250,32 @@ fn dotenv_key() -> Result<Option<String>, String> {
     Ok(key)
 }
 
-fn configured_budget(
-    required: bool,
-) -> Result<Option<Arc<crate::demo_budget::AttemptBudget>>, String> {
+fn configured_attempt_ledger(required: bool) -> Result<SpendControl, String> {
     let Some(path) = std::env::var_os("COA_DEMO_BUDGET_FILE") else {
         return if required {
             Err("budget: Stel eerst het gebruiksbudget voor de antwoordservice in.".into())
         } else {
-            Ok(None)
+            Ok(SpendControl::Unconfigured)
         };
     };
     crate::demo_budget::AttemptBudget::open(Path::new(&path))
-        .map(|budget| Some(Arc::new(budget)))
+        .map(|budget| SpendControl::AttemptLedger(Arc::new(budget)))
         .map_err(|_| "budget: Het gebruiksbudget is niet beschikbaar of al in gebruik.".into())
+}
+
+fn project_header(value: &OsStr) -> Result<HeaderValue, String> {
+    let invalid = "budget: Ongeldig OpenAI-project voor het gebruiksbudget.";
+    let project = value.to_str().ok_or(invalid)?;
+    let id = project.strip_prefix("proj_").ok_or(invalid)?;
+    if id.is_empty()
+        || id.len() > 128
+        || !id
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+    {
+        return Err(invalid.into());
+    }
+    HeaderValue::from_str(project).map_err(|_| invalid.into())
 }
 
 fn validate_key(key: String) -> Result<String, String> {
@@ -397,6 +473,10 @@ mod tests {
             json!([{"type":"reasoning","id":"private","summary":[],"encrypted_content":"PRIVATE-REPLAY-CANARY"},call("one","tuinieren")]),
         );
         first["usage"]["unknown_field"] = json!("PRIVATE-USAGE-CANARY");
+        first["service_tier"] = json!("default");
+        first["usage"]["input_tokens_details"]["cache_write_tokens"] = json!(11);
+        first["usage"]["input_tokens_details"]["cache_write_tokens_details"] =
+            json!({"ttl_30m_tokens": 11, "ttl_12h_tokens": 0, "private": "PRIVATE-CACHE-CANARY"});
         let (url, seen, task) = mock(vec![first, envelope(json!([final_answer()]))]).await;
         let runner = ResponsesRunner::new(MOCK_KEY.into(), &url, search()).unwrap();
         let result = runner
@@ -438,9 +518,21 @@ mod tests {
                 .iter()
                 .any(|e| e.kind == "tool.completed" && e.data["result"]["hits"].is_array())
         );
+        let observation = &events
+            .iter()
+            .find(|event| event.kind == "model.completed")
+            .unwrap()
+            .data["cost_observation"];
+        assert_eq!(observation["cache_write_tokens"], 11);
+        assert_eq!(observation["cache_write_30m_tokens"], 11);
+        assert_eq!(observation["cache_write_12h_tokens"], 0);
+        assert_eq!(observation["estimated_usd_nanodollars"], Value::Null);
+        assert_eq!(observation["pricing_status"], "offline_mock");
+        assert!(result.as_ref().unwrap().get("cost_observation").is_none());
         let export = serde_json::to_string(&thread).unwrap();
         assert!(!export.contains("PRIVATE-REPLAY-CANARY"));
         assert!(!export.contains("PRIVATE-USAGE-CANARY"));
+        assert!(!export.contains("PRIVATE-CACHE-CANARY"));
         assert!(!export.contains(MOCK_KEY));
         assert_eq!(seen.lock().unwrap().len(), 2);
         task.abort();
@@ -521,7 +613,9 @@ mod tests {
             thread.traces[0]
                 .events
                 .iter()
-                .any(|event| event.kind == "model.failed")
+                .any(|event| event.kind == "model.failed"
+                    && event.data["cost_observation"]["pricing_status"]
+                        == "generation_not_started")
         );
         assert!(
             thread.traces[1]
@@ -590,6 +684,106 @@ mod tests {
         assert_eq!(requests[0]["max_output_tokens"], 4096);
         assert_eq!(requests[0]["prompt_cache_options"]["ttl"], "30m");
         task.abort();
+    }
+
+    #[tokio::test]
+    async fn monthly_budget_charges_before_generation_and_settles_terminal_usage_without_traces() {
+        use std::{fs, os::unix::fs::DirBuilderExt, process::Command};
+
+        let directory =
+            std::env::temp_dir().join(crate::traces::anonymous_id("coa-monthly").unwrap());
+        fs::DirBuilder::new()
+            .mode(0o700)
+            .create(&directory)
+            .unwrap();
+        let path = directory.join("budget.json");
+        let date = Command::new("date")
+            .args(["-u", "+%Y-%m"])
+            .output()
+            .unwrap();
+        assert!(date.status.success());
+        let month = String::from_utf8(date.stdout).unwrap();
+        crate::demo_monthly_budget::cli(&[
+            "init".into(),
+            path.to_str().unwrap().into(),
+            "--utc-month".into(),
+            month.trim().into(),
+            "--max-usd-cents".into(),
+            "18".into(),
+            "--opening-usd-cents".into(),
+            "13".into(),
+        ])
+        .unwrap();
+
+        fn charged(path: &Path) -> u64 {
+            serde_json::from_slice::<Value>(&fs::read(path).unwrap()).unwrap()
+                ["charged_usd_nanodollars"]
+                .as_u64()
+                .unwrap()
+        }
+
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let endpoint = format!("http://{}/v1/responses", listener.local_addr().unwrap());
+        let app = Router::new()
+            .route(
+                "/v1/responses/input_tokens",
+                post({
+                    let seen = seen.clone();
+                    let path = path.clone();
+                    move || async move {
+                        let mut steps = seen.lock().unwrap();
+                        let input_tokens = if steps.is_empty() { 100 } else { 4_000 };
+                        steps.push(charged(&path));
+                        Json(json!({"object":"response.input_tokens","input_tokens":input_tokens}))
+                    }
+                }),
+            )
+            .route(
+                "/v1/responses",
+                post({
+                    let seen = seen.clone();
+                    let path = path.clone();
+                    move || async move {
+                        seen.lock().unwrap().push(charged(&path));
+                        let mut receipt = envelope(json!([]));
+                        receipt["status"] = json!("incomplete");
+                        receipt["service_tier"] = json!("default");
+                        receipt["usage"]["total_tokens"] = json!(125);
+                        receipt["usage"]["input_tokens_details"]["cache_write_tokens"] = json!(15);
+                        receipt["usage"]["input_tokens_details"]["cache_write_tokens_details"] =
+                            json!({"ttl_30m_tokens":15, "ttl_12h_tokens":0});
+                        Json(receipt)
+                    }
+                }),
+            );
+        let task = tokio::spawn(async move {
+            axum::serve(listener, app).await.unwrap();
+        });
+
+        let mut runner = ResponsesRunner::new(MOCK_KEY.into(), &endpoint, search()).unwrap();
+        assert!(runner.offline, "the fixture must use a loopback endpoint");
+        // Treat the loopback receipt as paid while keeping credentials and traffic synthetic.
+        runner.offline = false;
+        runner.spend_control = SpendControl::MonthlyBudget(Arc::new(
+            crate::demo_monthly_budget::MonthlyBudget::open(&path).unwrap(),
+        ));
+        assert!(!runner.supports_local_benchmarks());
+        let result = run(&runner).await;
+        let blocked = run(&runner).await;
+        let checkpoints = seen.lock().unwrap().clone();
+        let settled = charged(&path);
+        task.abort();
+        drop(runner);
+        fs::remove_dir_all(directory).unwrap();
+
+        assert!(result.unwrap_err().starts_with("output:"));
+        assert_eq!(
+            blocked.unwrap_err(),
+            "budget: De uitgavenlimiet van de demo is bereikt."
+        );
+        assert_eq!(checkpoints, vec![130_000_000, 171_210_000, 130_419_500]);
+        assert_eq!(settled, 130_419_500);
     }
 
     #[tokio::test]
@@ -692,7 +886,7 @@ mod tests {
         ])
         .unwrap();
         runner.offline = true;
-        runner.budget = Some(Arc::new(
+        runner.spend_control = SpendControl::AttemptLedger(Arc::new(
             crate::demo_budget::AttemptBudget::open(&path).unwrap(),
         ));
         assert!(run(&runner).await.unwrap_err().starts_with("budget:"));
@@ -1143,6 +1337,59 @@ mod tests {
             task.abort();
         }
     }
+    #[tokio::test]
+    async fn provider_spend_limits_stop_at_either_request_without_disclosing_details() {
+        use axum::http::StatusCode;
+        for block_preflight in [false, true] {
+            for error_code in [
+                "project_spend_limit_exceeded",
+                "organization_spend_limit_exceeded",
+                "rate_limit_exceeded",
+            ] {
+                let calls = Arc::new(AtomicUsize::new(0));
+                let seen = calls.clone();
+                let rejection =
+                    json!({"error":{"code":error_code,"message":"private billing diagnostic"}});
+                let generation = rejection.clone();
+                let app = Router::new()
+                    .route(
+                        "/v1/responses",
+                        post(move || {
+                            let generation = generation.clone();
+                            seen.fetch_add(1, Ordering::SeqCst);
+                            async move { (StatusCode::TOO_MANY_REQUESTS, Json(generation)) }
+                        }),
+                    )
+                    .route(
+                        "/v1/responses/input_tokens",
+                        post(move || {
+                            let rejection = rejection.clone();
+                            async move {
+                                if block_preflight {
+                                    (StatusCode::TOO_MANY_REQUESTS, Json(rejection))
+                                } else {
+                                    (StatusCode::OK, Json(json!({"object":"response.input_tokens","input_tokens":1})))
+                                }
+                            }
+                        }),
+                    );
+                let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+                let url = format!("http://{}/v1/responses", listener.local_addr().unwrap());
+                let task = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+                let runner = ResponsesRunner::new(MOCK_KEY.into(), &url, search()).unwrap();
+                let error = run(&runner).await.unwrap_err();
+                if error_code == "rate_limit_exceeded" {
+                    assert!(error.starts_with("runtime:"), "{error}");
+                } else {
+                    assert_eq!(error, "budget: De uitgavenlimiet van de demo is bereikt.");
+                }
+                assert!(!error.contains("private billing diagnostic"));
+                assert_eq!(calls.load(Ordering::SeqCst), usize::from(!block_preflight));
+                task.abort();
+            }
+        }
+    }
+
     #[tokio::test]
     async fn provider_error_details_cannot_escape() {
         use axum::{http::StatusCode, response::IntoResponse};
