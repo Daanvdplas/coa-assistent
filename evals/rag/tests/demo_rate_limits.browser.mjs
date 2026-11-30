@@ -14,11 +14,14 @@ before(async () => {
 });
 after(async () => { await browser?.close(); });
 
-async function submitQuestion(t, code, retrySeconds, retryHeader, completionError) {
+async function submitQuestion(t, code, retrySeconds, retryHeader, { savedLanguage = "nl", completionError } = {}) {
   const page = await browser.newPage();
   t.after(() => page.close());
   page.setDefaultTimeout(5000);
   await page.clock.setFixedTime(start);
+  if (savedLanguage !== null) {
+    await page.addInitScript(language => localStorage.setItem("coa-demo-language", language), savedLanguage);
+  }
   await page.route("**/*", route => {
     const path = new URL(route.request().url()).pathname;
     if (path === "/") return route.fulfill({ path: new URL("index.html", site).pathname });
@@ -45,8 +48,11 @@ async function submitQuestion(t, code, retrySeconds, retryHeader, completionErro
     return route.abort();
   });
   await page.goto("http://coa.test/");
+  const submission = page.waitForRequest(request =>
+    request.method() === "POST" && new URL(request.url()).pathname === "/api/runs");
   await page.locator("#question").fill("Welke activiteit past bij mij?");
-  await page.getByRole("button", { name: "Zoek een antwoord" }).click();
+  await page.locator('#form button[type="submit"]').click();
+  assert.equal((await submission).postDataJSON().answer_language, savedLanguage ?? "en");
   await page.locator(completionError ? "#answer.error" : "#status.error").waitFor({ state: "visible" });
   return page;
 }
@@ -55,6 +61,13 @@ async function selectEnglish(page) {
   await page.locator("#language-trigger").click();
   await page.getByRole("button", { name: "English" }).click();
 }
+
+test("a new visitor sees COA Assistent Demo in English and requests an English answer", async t => {
+  const page = await submitQuestion(t, "demo_rate_limit", 30, undefined, { savedLanguage: null });
+  assert.equal(await page.locator("html").getAttribute("lang"), "en");
+  assert.equal(await page.title(), "COA Assistent Demo");
+  assert.equal(await page.getByRole("heading", { level: 1 }).textContent(), "Find an activity that fits");
+});
 
 test("the demo accepts a question without offering a choice of search method", async t => {
   const page = await submitQuestion(t, "demo_rate_limit", 30);
@@ -93,7 +106,7 @@ test("legacy hourly rejections keep their existing message", async t => {
 });
 
 test("enforced project spending stops show a specific bilingual message without promising a retry", async t => {
-  const page = await submitQuestion(t, undefined, undefined, undefined, "budget: De uitgavenlimiet van de demo is bereikt.");
+  const page = await submitQuestion(t, undefined, undefined, undefined, { completionError: "budget: De uitgavenlimiet van de demo is bereikt." });
   assert.equal(await page.locator("#answer").textContent(), "De demo kan tijdelijk geen vragen beantwoorden. Je kunt de activiteiten wel bekijken.");
   assert.equal(await page.locator("#status").textContent(), "");
   await selectEnglish(page);
@@ -102,7 +115,7 @@ test("enforced project spending stops show a specific bilingual message without 
 });
 
 test("other provider failures keep the existing general retry message", async t => {
-  const page = await submitQuestion(t, undefined, undefined, undefined, "runtime: De antwoordservice heeft tijdelijk geen capaciteit of tegoed.");
+  const page = await submitQuestion(t, undefined, undefined, undefined, { completionError: "runtime: De antwoordservice heeft tijdelijk geen capaciteit of tegoed." });
   assert.equal(await page.locator("#answer").textContent(), "De antwoordservice kon de vraag niet afronden. Probeer het later opnieuw.");
   assert.equal(await page.getByRole("status").textContent(), "Er is geen antwoord beschikbaar. Je kunt de vraag opnieuw indienen.");
 });

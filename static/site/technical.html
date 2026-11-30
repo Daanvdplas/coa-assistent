@@ -1,11 +1,11 @@
 <!doctype html>
-<html lang="nl">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title data-i18n="technicalPageTitle">Hoe het werkt · COA Assistent</title>
+  <title data-i18n="technicalPageTitle">How it works · COA Assistent</title>
   <link rel="stylesheet" href="/assets/site.css?v=20261118-shared-layout">
-  <script src="/assets/language.js?v=20261117-public-demo" defer></script>
+  <script src="/assets/language.js?v=20261130-english-default" defer></script>
   <style>
     html[lang="nl"] .locale-en,html[lang="en"] .locale-nl{display:none}
     .embedding-lesson { max-width:680px; margin-inline:auto; }
@@ -44,7 +44,7 @@
   </style>
 </head>
 <body>
-<nav class="site-nav demo-nav" aria-label="Hoofdnavigatie"><span class="demo-name"><img class="coa-symbol" src="/assets/coa-symbol.svg" width="40" height="40" alt="" aria-hidden="true"><span data-i18n="brand">COA Assistent</span></span><a href="/" data-i18n="demo">Demo</a><a href="/techniek/" aria-current="page" data-i18n="technical">Hoe het werkt</a><details class="language-switch" aria-label="Taal"><summary id="language-trigger" class="language-trigger" aria-label="Taal kiezen: Nederlands" title="Taal kiezen: Nederlands" aria-expanded="false" aria-controls="language-options"><span id="current-language-flag" aria-hidden="true">🇳🇱</span></summary><div id="language-options" class="language-options" role="group" aria-label="Taal"><button type="button" data-language="nl" lang="nl" aria-pressed="true"><span aria-hidden="true">🇳🇱</span> Nederlands</button><button type="button" data-language="en" lang="en" aria-pressed="false"><span aria-hidden="true">🇬🇧</span> English</button></div></details></nav>
+<nav class="site-nav demo-nav" aria-label="Main navigation"><span class="demo-name"><img class="coa-symbol" src="/assets/coa-symbol.svg" width="40" height="40" alt="" aria-hidden="true"><span data-i18n="brand">COA Assistent</span></span><a href="/" data-i18n="demo">Demo</a><a href="/techniek/" aria-current="page" data-i18n="technical">How it works</a><details class="language-switch" aria-label="Language"><summary id="language-trigger" class="language-trigger" aria-label="Choose language: English" title="Choose language: English" aria-expanded="false" aria-controls="language-options"><span id="current-language-flag" aria-hidden="true">🇬🇧</span></summary><div id="language-options" class="language-options" role="group" aria-label="Language"><button type="button" data-language="nl" lang="nl" aria-pressed="false"><span aria-hidden="true">🇳🇱</span> Nederlands</button><button type="button" data-language="en" lang="en" aria-pressed="true"><span aria-hidden="true">🇬🇧</span> English</button></div></details></nav>
 <main class="site-main app-main info-main">
 <article class="embedding-lesson">
   <header>
@@ -112,7 +112,7 @@
     <p class="locale-nl" lang="nl">De activiteitendocumenten worden aan de hand van hun tussenkopjes in 72 tekststukken opgedeeld en geëmbed. De database bewaart de originele tekst, de brongegevens en de embedding.</p>
     <p class="locale-en" lang="en">The activity documents are split into 72 pieces of text at their headings. Each piece is then embedded. The database stores the original text, its source details and the embedding.</p>
     <p class="locale-nl" lang="nl">De zoekmethode van de RAG combineert zoeken op betekenis en op woorden. Neem de zoekvraag “Kan ik dinsdag met planten werken?” De betekenis van “met planten werken” kan naar Tuinieren wijzen. Het woord “dinsdag” helpt om het tekststuk over de planning te vinden.</p>
-    <p class="locale-en" lang="en">RAG’s search method combines meaning and word matching. Take the search query “<span lang="nl">Kan ik dinsdag met planten werken?</span>” (“Can I work with plants on Tuesday?”). The meaning of “work with plants” can point to Gardening. A word match on “<span lang="nl">dinsdag</span>” helps find the schedule in the Dutch source.</p>
+    <p class="locale-en" lang="en">RAG’s search method combines meaning and word matching. Take the search query “Can I work with plants on Tuesday?” The meaning of “work with plants” can point to Gardening. The requested day helps narrow the search to the relevant schedule.</p>
   </section>
 
   <section id="embeddings" aria-labelledby="embeddings-heading">
