@@ -2,6 +2,7 @@
   const el = (id) => document.getElementById(id);
   const { t, current: language, activity, heading } = window.CoaLanguage;
   let session = "", source = { sources: [] }, currentRun = null, busy = false, pollVersion = 0, status = null, selectedSource = null;
+  let englishActivities = {};
   const errorKeys = {
     "Testsessie bestaat niet meer; start een nieuwe sessie.": "sessionExpired",
     "Testsessie bestaat niet meer.": "sessionExpired",
@@ -82,7 +83,6 @@
     const doc = source.sources.find(doc => doc.id === id);
     return activity(id, doc?.title || id);
   }
-  function sourceDate(date) { return t("sourceDate", { date }); }
   function failureKey(error) {
     if (error === "budget: De uitgavenlimiet van de demo is bereikt.") return "projectBudgetFailure";
     if (error?.startsWith("tool:")) return "toolFailure";
@@ -102,6 +102,18 @@
     }
     block.append(document.createTextNode(text.slice(cursor)));
     return block;
+  }
+  function localizedPassage(sourceId, date, sectionId, ...original) {
+    if (language() !== "en" || !date) return original;
+    const activityTranslation = englishActivities?.[sourceId];
+    if (activityTranslation?.date !== date) return original;
+    const text = activityTranslation.sections?.[sectionId];
+    if (typeof text !== "string" || !text.trim()) return original;
+    const translation = node("p", text, "translated-passage");
+    translation.lang = "en";
+    const disclosure = node("details", undefined, "original-source");
+    disclosure.append(node("summary", t("showOriginalDutch")), ...original);
+    return [node("small", t("englishTranslation")), translation, disclosure];
   }
   function positionOpenInfo() {
     document.querySelectorAll(".info-trigger").forEach(button => {
@@ -148,11 +160,8 @@
       evidence.dataset.source = section.source_id;
       evidence.dataset.section = section.id;
       evidence.append(node("h3", sourceTitle(section.source_id) + " · " + heading(section.heading)));
-      for (const quote of quotes) {
-        const passage = node("blockquote", quote);
-        passage.lang = "nl";
-        evidence.append(passage);
-      }
+      const original = Array.from(quotes, quote => quotedPassage(quote, []));
+      evidence.append(...localizedPassage(section.source_id, section.source_date, section.id, ...original));
       evidence.append(node("small", t("published", { date: section.source_date })));
       el("citations").append(evidence);
     }
@@ -164,13 +173,16 @@
       const goal = answerLanguage === language() ? call.search_goal?.trim() : "";
       step.append(node("summary", goal || t("searchAction", { number: index + 1 }), "search-query"));
       (call.result?.hits || []).forEach(hit => {
+        const { section } = hit;
         const evidence = node("article", undefined, "retrieved");
-        evidence.dataset.source = hit.section.source_id;
-        evidence.dataset.section = hit.section.id;
+        evidence.dataset.source = section.source_id;
+        evidence.dataset.section = section.id;
+        const quotes = citations.filter(c => c.source_id === section.source_id && c.source_date === section.source_date && c.section_id === section.id).map(c => c.quote);
+        const original = quotedPassage(section.text, quotes);
         evidence.append(
-          node("h3", sourceTitle(hit.section.source_id) + " · " + heading(hit.section.heading)),
-          quotedPassage(hit.section.text, citations.filter(c => c.source_id === hit.section.source_id && c.source_date === hit.section.source_date && c.section_id === hit.section.id).map(c => c.quote)),
-          node("small", t("published", { date: hit.section.source_date })),
+          node("h3", sourceTitle(section.source_id) + " · " + heading(section.heading)),
+          ...localizedPassage(section.source_id, section.source_date, section.id, original),
+          node("small", t("published", { date: section.source_date })),
         );
         step.append(evidence);
       });
@@ -198,7 +210,7 @@
     const description = node("div");
     const title = node("h3", sourceTitle(doc.id), "activity-document-title");
     title.id = "activity-document-title";
-    description.append(title, node("small", sourceDate(doc.date)));
+    description.append(title, node("small", t("published", { date: doc.date })));
     const close = node("button", t("closeDocument"), "source-close");
     close.type = "button";
     close.addEventListener("click", closeSourceDocument);
@@ -209,7 +221,7 @@
       item.id = "source-" + doc.id + "-" + section.id;
       const text = node("p", section.text);
       text.lang = "nl";
-      item.append(node("h4", heading(section.heading)), text);
+      item.append(node("h4", heading(section.heading)), ...localizedPassage(doc.id, doc.date, section.id, text));
       sections.append(item);
     });
     reader.append(header, sections);
@@ -288,7 +300,10 @@
   (async () => {
     setBusy(true);
     try {
-      source = await api("/api/source");
+      [source, englishActivities] = await Promise.all([
+        api("/api/source"),
+        fetch("/assets/activities.en.json").then(response => response.ok ? response.json() : {}).catch(() => ({})),
+      ]);
       source.sources.forEach(doc => {
         const trigger = node("button", sourceTitle(doc.id), "source-document");
         trigger.type = "button";

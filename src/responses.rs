@@ -194,7 +194,7 @@ impl ResponsesRunner {
         )
     }
     pub fn configuration(&self) -> Value {
-        json!({"provider":"openai","transport":"responses_api","runtime":RUNTIME_VERSION,"model":MODEL,"reasoning_effort":"low","store":false,"prompt_version":"responses-activity-v5","max_searches":MAX_SEARCHES,"max_provider_requests":MAX_PROVIDER_REQUESTS,"max_input_token_preflights":MAX_PROVIDER_REQUESTS,"max_input_tokens_per_request":MAX_INPUT_TOKENS,"budget_policy_version":crate::demo_budget::POLICY_VERSION,"spend_control":self.spend_control.name(),"max_output_tokens_per_request":MAX_OUTPUT_TOKENS,"timeout_ms":self.timeout.as_millis(),"offline_mock":self.offline})
+        json!({"provider":"openai","transport":"responses_api","runtime":RUNTIME_VERSION,"model":MODEL,"reasoning_effort":"low","store":false,"prompt_version":"responses-activity-v6","max_searches":MAX_SEARCHES,"max_provider_requests":MAX_PROVIDER_REQUESTS,"max_input_token_preflights":MAX_PROVIDER_REQUESTS,"max_input_tokens_per_request":MAX_INPUT_TOKENS,"budget_policy_version":crate::demo_budget::POLICY_VERSION,"spend_control":self.spend_control.name(),"max_output_tokens_per_request":MAX_OUTPUT_TOKENS,"timeout_ms":self.timeout.as_millis(),"offline_mock":self.offline})
     }
     pub async fn run(
         &self,
@@ -1178,6 +1178,71 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn demo_english_requests_use_the_source_cards_activity_names() {
+        for (corpus, language, answer_instruction, uses_english_names) in [
+            (
+                CorpusId::DemoTwelve,
+                AnswerLanguage::En,
+                "Answer briefly in English",
+                true,
+            ),
+            (
+                CorpusId::DemoTwelve,
+                AnswerLanguage::Nl,
+                "Answer briefly in Dutch",
+                false,
+            ),
+            (
+                CorpusId::ExpandedTen,
+                AnswerLanguage::En,
+                "Answer briefly in English",
+                false,
+            ),
+        ] {
+            let (url, seen, task) = mock(vec![
+                envelope(json!([call("one", "tuinieren tijd")])),
+                envelope(json!([final_answer()])),
+            ])
+            .await;
+            let runner = ResponsesRunner::new(MOCK_KEY.into(), &url, search()).unwrap();
+            let result = runner
+                .run(
+                    "When is gardening?",
+                    3,
+                    corpus,
+                    language,
+                    DemoSearchMethod::Guided,
+                )
+                .await
+                .unwrap();
+            let requests = seen.lock().unwrap();
+            assert_eq!(requests.len(), 2);
+            for request in requests.iter() {
+                let instructions = request["instructions"].as_str().unwrap();
+                assert!(instructions.contains(answer_instruction));
+                assert_eq!(
+                    instructions.contains("Use these exact English display names"),
+                    uses_english_names
+                );
+                assert_eq!(
+                    instructions.contains("ACT-WANDEL-005: Walking"),
+                    uses_english_names
+                );
+                assert_eq!(request["tools"][0]["name"], "search_document");
+            }
+            assert_eq!(
+                result["tool_calls"][0]["result"],
+                evidence(DemoSearchMethod::Guided)
+            );
+            assert_eq!(
+                result["answer"]["citations"][0]["quote"],
+                "Iedere dinsdag van 10.00 tot 12.00 uur."
+            );
+            task.abort();
+        }
+    }
+
+    #[tokio::test]
     async fn stateless_tool_loop_keeps_real_evidence_and_sums_all_provider_usage() {
         let reasoning = json!({"type":"reasoning","id":"rs_synthetic","summary":[],"encrypted_content":"synthetic-encrypted-private"});
         let (url, seen, task) = mock(vec![
@@ -1239,7 +1304,7 @@ mod tests {
         }
         assert_eq!(
             runner.configuration()["prompt_version"],
-            "responses-activity-v5"
+            "responses-activity-v6"
         );
         assert_eq!(requests[0]["tool_choice"], "required");
         assert!(
