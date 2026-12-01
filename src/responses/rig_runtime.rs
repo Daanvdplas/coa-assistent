@@ -15,7 +15,7 @@ use rig::{
 };
 use serde_json::{Value, json};
 use std::{
-    collections::HashSet,
+    collections::{BTreeMap, HashSet},
     sync::{Arc, Mutex},
     time::Instant,
 };
@@ -256,9 +256,26 @@ pub(super) async fn run(
         .next()
         .unwrap_or(&prompt)
         .replace("coa.search_document", "search_document");
-    let instructions = format!(
+    let mut instructions = format!(
         "{instructions}\n\nFor the web demo's answer.text only: Lead with the specific activities and practical details the person asked for. Use short, natural sentences, as a helpful colleague would. Write plain text or a short '-' list. Start each option with the activity name and the relevant day or time when known. Leave a blank line between distinct activities. Give meeting details or availability in a separate short paragraph when needed. Do not use Markdown tables, pipe-delimited tables, Markdown headings or emphasis. Keep relevant uncertainty honest and brief in ordinary words; do not add a generic verdict or jargon about criteria, coverage or proof. Do not add standalone verdicts such as 'Deze optie voldoet aantoonbaar aan alle voorwaarden' or 'Dit is een bevestigde passende optie', or English equivalents. Do not replace them with another approval or summary sentence. Finish after the practical information and any relevant uncertainty. When asked for all suitable options, keep an honest, brief completeness caveat if the retrieved evidence does not establish the full list. Do not invent facts or hide relevant missing information. Keep the existing language, JSON schema, separate citations, source/date bindings, unknowns and search rules unchanged."
     );
+    if corpus == crate::corpus::CorpusId::DemoTwelve && language == crate::codex::AnswerLanguage::En
+    {
+        #[derive(serde::Deserialize)]
+        struct EnglishActivity {
+            title: String,
+        }
+
+        let activities: BTreeMap<String, EnglishActivity> =
+            serde_json::from_str(include_str!("../../static/site/activities.en.json"))
+                .map_err(|_| "runtime: De Engelse activiteitnamen zijn niet beschikbaar.")?;
+        instructions.push_str(
+            "\n\nUse these exact English display names in answer.text when referring to retrieved activities. Match the names by source_id. Base recommendations on retrieved passages and retain proper place names and citation quotes exactly.",
+        );
+        for (source_id, activity) in activities {
+            instructions.push_str(&format!("\n{source_id}: {}", activity.title));
+        }
+    }
     let schema = crate::codex::output_schema()
         .try_into()
         .map_err(|_| "output: Ongeldig antwoordschema.")?;

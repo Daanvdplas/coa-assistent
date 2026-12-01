@@ -1,0 +1,146 @@
+{
+  "ACT-TUIN-001": {
+    "date": "2026-10-20",
+    "title": "Gardening",
+    "sections": {
+      "S1": "We look after vegetables and flowers together in the community garden. You work outdoors with your hands. You can join without gardening experience.",
+      "S2": "Every Tuesday from 10:00 to 12:00.",
+      "S3": "Buurttuin De Linde, behind the fictional community centre at Lindenlaan 12 in fictional Lindedorp.",
+      "S4": "The supervisor speaks simple Dutch and demonstrates the work first. You can join without speaking Dutch well. The supervisor is there throughout the activity.",
+      "S5": "Wear sturdy shoes. Gloves and gardening tools are provided. Participation is free and voluntary.",
+      "S6": "There were two places available on 2026-09-01. The number of places has not been checked since."
+    }
+  },
+  "ACT-FIETS-002": {
+    "date": "2026-10-18",
+    "title": "Bicycle repair",
+    "sections": {
+      "S1": "We repair old bicycles together in the workshop. You help repair punctures, clean bikes and do simple repairs. This is a voluntary, unpaid activity. You can join without bicycle repair experience.",
+      "S2": "Every Tuesday from 14:00 to 16:00.",
+      "S3": "Werkplaats De Werkbank, in the fictional neighbourhood building at Esdoornstraat 8 in fictional Lindedorp. We work indoors.",
+      "S4": "A supervisor demonstrates each repair step by step and helps during the activity. Simple Dutch is sufficient. The source gives no information about support in other languages.",
+      "S5": "Participation is free and voluntary. Tools and repair materials are provided. Wear clothes you can get dirty.",
+      "S6": "There were three places available on 2026-10-18. That was the last recorded check. Current availability as of 2026-10-20 is unknown. The source gives no information about transport to the workshop."
+    }
+  },
+  "ACT-TAAL-003": {
+    "date": "2026-10-19",
+    "title": "Language café",
+    "sections": {
+      "S1": "We practise Dutch by talking about everyday topics and playing short language games together. This is a voluntary, unpaid activity. You can join even if you speak very little Dutch.",
+      "S2": "Every Wednesday from 14:00 to 15:30.",
+      "S3": "Leeszaal Het Woordhuis, at the fictional address Kastanjelaan 4 in fictional Lindedorp. We sit indoors around a large table.",
+      "S4": "A language volunteer leads the conversations and explains words simply. The source gives no information about support in other languages.",
+      "S5": "Participation is free. Cards, paper and pens are provided. You can come without bringing anything.",
+      "S6": "Current availability as of 2026-10-20 has not been recorded. The source gives no information about transport to the language café."
+    }
+  },
+  "ACT-KOKEN-004": {
+    "date": "2026-10-17",
+    "title": "Cooking together",
+    "sections": {
+      "S1": "We make a simple vegetable meal together and tidy the kitchen. You help wash and cut ingredients and set the table. You can join without cooking experience. This is a voluntary, unpaid activity.",
+      "S2": "Every Friday from 11:00 to 13:00.",
+      "S3": "The practice kitchen at De Pan community centre, at the fictional address Beukenstraat 6 in fictional Lindedorp. We work indoors.",
+      "S4": "A supervisor explains the task in simple Dutch and demonstrates the steps. You can ask for help while cooking.",
+      "S5": "Participation is free. Ingredients, aprons and kitchen utensils are provided. The source gives no information about allergens or alternative diets.",
+      "S6": "Current availability as of 2026-10-20 has not been recorded. The source gives no information about transport to the kitchen."
+    }
+  },
+  "ACT-WANDEL-005": {
+    "date": "2026-10-20",
+    "title": "Walking",
+    "sections": {
+      "S1": "We take a gentle walk of about one kilometre through the park together. There is time to talk along the way. This is a voluntary, unpaid activity.",
+      "S2": "Every Thursday from 09:30 to 10:30.",
+      "S3": "We meet at the entrance to the fictional Park De Wilg, at the fictional address Iepenpad 2 in fictional Lindedorp. The walk is outdoors.",
+      "S4": "A volunteer walks with the group. You can join without speaking Dutch well. The source gives no information about wheelchair accessibility along the route.",
+      "S5": "Participation is free. Wear comfortable walking shoes and bring your own water.",
+      "S6": "Current availability as of 2026-10-20 has not been recorded. The source gives no information about transport to the park."
+    }
+  },
+  "ACT-MAAK-006": {
+    "date": "2026-11-05",
+    "title": "Creative workshop",
+    "sections": {
+      "S1": "We make cards, simple paintings and small crafts from paper together. You choose what to make. You can join without drawing experience. This is a voluntary, unpaid activity.",
+      "S2": "Every Tuesday from 13:00 to 15:00.",
+      "S3": "Atelier De Kleurkamer, at the fictional address Berkenstraat 14 in fictional Lindedorp. We work indoors.",
+      "S4": "An arts and crafts volunteer demonstrates each task and helps as you work. We use simple Dutch. You can join without speaking Dutch well.",
+      "S5": "Participation is free. Paper, paint, scissors and glue are provided. Wear clothes you can get dirty. You can come without bringing any materials.",
+      "S6": "The number of available places as of 2026-11-05 has not been recorded. The source date alone gives no assurance that you can join immediately. The source gives no information about transport to the workshop."
+    }
+  },
+  "ACT-PARK-007": {
+    "date": "2026-11-05",
+    "title": "Park maintenance",
+    "sections": {
+      "S1": "We look after plants and pick up litter in the park. You work with your hands in a natural setting. You can join without experience maintaining green spaces. This is a voluntary, unpaid activity.",
+      "S2": "Every Friday from 10:00 to 12:00.",
+      "S3": "We meet at the fictional tool shed in Park De Wilg, at the fictional address Iepenpad 12 in fictional Lindedorp. We work outdoors.",
+      "S4": "A park volunteer demonstrates the work first and stays throughout the activity. Simple Dutch is sufficient. You can work at an easy pace and take breaks.",
+      "S5": "Participation is free. Gloves, litter pickers and gardening tools are provided. Wear sturdy shoes and clothes you can get dirty. Bring your own water.",
+      "S6": "There were four places available on 2026-11-04. That was the last recorded check. Current availability as of 2026-11-05 still needs to be checked. The source gives no information about what happens in bad weather."
+    }
+  },
+  "ACT-BIEB-008": {
+    "date": "2026-11-05",
+    "title": "Community library",
+    "sections": {
+      "S1": "We put books back on the shelves and read short Dutch stories aloud to visitors. This is a voluntary, unpaid activity. Its purpose is library work rather than a language café or a beginner Dutch lesson.",
+      "S2": "Every Wednesday from 10:00 to 12:00.",
+      "S3": "Buurtbibliotheek Het Blad, at the fictional address Kersenstraat 18 in fictional Lindedorp. We work indoors.",
+      "S4": "You need B1-level Dutch to read aloud. A library volunteer explains the tasks. The source records no individual language support for beginners.",
+      "S5": "Participation is free. Books and a shelf layout are provided. You can come without bringing any materials. You can join without library work experience.",
+      "S6": "The number of available places as of 2026-11-05 has not been recorded. The source date alone gives no assurance that a place is available. The source gives no information about building accessibility or transport to the library."
+    }
+  },
+  "ACT-MUZIEK-009": {
+    "date": "2026-11-05",
+    "title": "Music group",
+    "sections": {
+      "S1": "We sing together and make rhythms with simple instruments. You can listen first if you like. You can join without musical experience or an ability to read music. This is a voluntary, unpaid activity.",
+      "S2": "Every Saturday from 10:00 to 11:30.",
+      "S3": "Muziekzaal De Maat, at the fictional address Lijsterstraat 3 in fictional Lindedorp. We sit indoors.",
+      "S4": "A music volunteer demonstrates rhythms and leads the group. You can join without speaking Dutch well. The source records no individual music lessons or support in other languages.",
+      "S5": "Participation is free. Small drums, rhythm sticks and song sheets are provided. You can come without bringing an instrument. The sound level has not been measured.",
+      "S6": "Current availability as of 2026-11-05 has not been recorded. The presence of equipment gives no assurance that a place is available. The source gives no information about transport to the music room."
+    }
+  },
+  "ACT-DIGI-010": {
+    "date": "2026-11-05",
+    "title": "Digital support",
+    "sections": {
+      "S1": "We practise typing, using a mouse and looking up information on a practice website. We use fictional sample data. You can join without computer experience. This is a voluntary, unpaid activity.",
+      "S2": "Every Monday from 15:00 to 16:00.",
+      "S3": "The computer room one floor above ground level in the fictional neighbourhood building at Esdoornstraat 8 in fictional Lindedorp. We work indoors.",
+      "S4": "A digital skills volunteer gives instructions in simple Dutch and helps during practice. You can join even if you cannot read Dutch on your own. You can take part without a personal account or password.",
+      "S5": "Participation is free. Practice computers and a practice website are provided. You can come without a laptop or phone. The activity excludes payments and real applications.",
+      "S6": "There was one place available on 2026-10-01. The number of places has not been checked since. Current availability as of 2026-11-05 is unknown. The source gives no information about transport."
+    }
+  },
+  "ACT-SCHAAK-011": {
+    "date": "2026-11-13",
+    "title": "Chess",
+    "sections": {
+      "S1": "We learn about the chess pieces, practise simple moves and play short games together. Beginners and people who already know how to play chess are welcome. This is a voluntary, unpaid activity.",
+      "S2": "Every Wednesday from 16:00 to 17:00.",
+      "S3": "Ontmoetingsruimte De Toren, at the fictional address Lindenstraat 6 in fictional Lindedorp. The room is on the ground floor. We play indoors.",
+      "S4": "A volunteer explains the rules in simple Dutch and demonstrates the moves on a chessboard. You can join without speaking Dutch well. The volunteer helps during play.",
+      "S5": "Participation is free. Chessboards and pieces are provided. You can come without bringing anything.",
+      "S6": "The number of available places as of 2026-11-13 has not been recorded. The source date alone gives no assurance that you can join immediately. The source gives no information about transport to the meeting room."
+    }
+  },
+  "ACT-NAAI-012": {
+    "date": "2026-11-13",
+    "title": "Sewing café",
+    "sections": {
+      "S1": "We practise sewing and make simple repairs to clothes, such as fixing a loose button or a small tear. You can also work on practice fabric. You can join without sewing experience. This is a voluntary, unpaid activity.",
+      "S2": "Every Thursday from 13:00 to 15:00.",
+      "S3": "Wijkatelier De Draad, at the fictional address Wilgenstraat 12 in fictional Lindedorp. We work indoors.",
+      "S4": "A sewing volunteer explains the task in simple Dutch and demonstrates each step. You can join without speaking Dutch well. You use a sewing machine only after receiving instructions and with help from the volunteer.",
+      "S5": "Participation is free. Practice fabric, needles, thread and sewing machines are provided. If you like, bring a garment of your own so we can see whether a minor repair is possible.",
+      "S6": "There was one place available on 2026-10-01. The number of places has not been checked since. Current availability as of 2026-11-13 is unknown. The source gives no information about transport to the workshop."
+    }
+  }
+}

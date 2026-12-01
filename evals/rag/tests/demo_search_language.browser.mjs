@@ -8,6 +8,8 @@ const { chromium } = require(process.env.COA_PLAYWRIGHT_CORE || "playwright-core
 const site = new URL("../../../static/", import.meta.url);
 
 const parkSchedule = "Iedere vrijdag van 10.00 tot 12.00 uur.";
+const parkQuote = "vrijdag van 10.00 tot 12.00";
+const englishSchedule = "Every Friday from 10:00 to 12:00.";
 const searchResult = {
   hits: [{
     section: {
@@ -16,6 +18,13 @@ const searchResult = {
     },
   }],
 };
+const parkSection = searchResult.hits[0].section;
+const park = {
+  id: parkSection.source_id, title: "Parkonderhoud", date: parkSection.source_date, sections: [parkSection],
+};
+const parkTranslation = {
+  date: park.date, title: "Park maintenance", sections: { S2: englishSchedule },
+};
 
 let browser;
 before(async () => {
@@ -23,8 +32,8 @@ before(async () => {
 });
 after(async () => { await browser?.close(); });
 
-async function answerQuestion(t, language, goals) {
-  const page = await browser.newPage();
+async function openDemo(t, language, goals, { sources = [], translations, citations, ...browserOptions } = {}) {
+  const page = await browser.newPage(browserOptions);
   t.after(() => page.close());
   page.setDefaultTimeout(5000);
   if (language === "nl") {
@@ -33,10 +42,13 @@ async function answerQuestion(t, language, goals) {
   await page.route("**/*", route => {
     const path = new URL(route.request().url()).pathname;
     if (path === "/") return route.fulfill({ path: new URL("index.html", site).pathname });
+    if (path === "/assets/activities.en.json") {
+      return translations ? route.fulfill({ json: translations }) : route.fulfill({ status: 404 });
+    }
     if (path.startsWith("/assets/")) {
       return route.fulfill({ path: new URL(path.replace("/assets/", "site/"), site).pathname });
     }
-    if (path === "/api/source") return route.fulfill({ json: { sources: [], runtime_ready: true } });
+    if (path === "/api/source") return route.fulfill({ json: { sources, runtime_ready: true } });
     if (path === "/api/session") {
       return route.fulfill({ json: { session_id: "local-test", summary: { runs: [] } } });
     }
@@ -45,7 +57,10 @@ async function answerQuestion(t, language, goals) {
         json: {
           id: "r-1-1", status: "completed", context: { answer_language: language },
           result: {
-            answer: { text: language === "en" ? "Park maintenance takes place on Fridays." : "Parkonderhoud is op vrijdag." },
+            answer: {
+              text: language === "en" ? "Park maintenance takes place on Fridays." : "Parkonderhoud is op vrijdag.",
+              citations,
+            },
             tool_calls: [
               { query: "Outside, on Wednesday or Friday", search_goal: goals[0], status: "completed" },
               { query: "buiten woensdag vrijdag parkonderhoud", search_goal: goals[1], status: "completed", result: searchResult },
@@ -58,11 +73,84 @@ async function answerQuestion(t, language, goals) {
     return route.abort();
   });
   await page.goto("http://coa.test/");
+  await page.waitForFunction(() => !document.querySelector('#form button[type="submit"]').disabled);
+  return page;
+}
+
+async function answerQuestion(t, language, goals, fixture) {
+  const page = await openDemo(t, language, goals, fixture);
   await page.locator("#question").fill("What outdoor activities can I do on a Wednesday or Friday?");
   await page.locator('#form button[type="submit"]').click();
   await page.locator("#tool-details").waitFor();
   return page;
 }
+
+test("mobile visitors can ask before scrolling past activities", async t => {
+  const viewport = { width: 390, height: 844 };
+  const sources = Array.from({ length: 12 }, (_, i) => ({ ...park, id: `ACT-${i + 1}` }));
+  const page = await openDemo(t, "en", [], { sources, viewport, isMobile: true, hasTouch: true });
+
+  assert.equal(await page.locator("#source-sections button").count(), 12);
+  for (const selector of ["#question", '#form button[type="submit"]']) {
+    const position = await page.locator(selector).evaluate(element => {
+      const { top, bottom } = element.getBoundingClientRect();
+      return { top: top + scrollY, bottom: bottom + scrollY };
+    });
+    assert.ok(position.top >= 0 && position.bottom <= viewport.height,
+      `${selector} is outside the first screen at ${position.top}–${position.bottom}px`);
+  }
+  assert.equal(await page.locator("#form").evaluate(form => form.nextElementSibling.nextElementSibling.id), "result");
+  assert.equal(await page.locator("#result").evaluate(result => result.nextElementSibling.id), "source");
+  assert.equal(await page.locator("#question").getAttribute("aria-describedby"), "question-privacy");
+});
+
+test("English source translations retain the exact Dutch evidence in every source surface", async t => {
+  const page = await answerQuestion(t, "en", ["Find outdoor activities", "Check the schedule"], {
+    sources: [park],
+    translations: { [park.id]: parkTranslation },
+    citations: [{ source_id: park.id, source_date: park.date, section_id: parkSection.id, quote: parkQuote }],
+  });
+  const cited = page.locator("#citations article");
+  await cited.getByText(englishSchedule, { exact: true }).waitFor();
+  const citedOriginal = cited.locator("blockquote");
+  assert.equal(await citedOriginal.isVisible(), false);
+  await cited.getByText("Show original Dutch", { exact: true }).focus();
+  await page.keyboard.press("Enter");
+  await citedOriginal.waitFor();
+  assert.equal(await citedOriginal.getAttribute("lang"), "nl");
+  assert.equal(await citedOriginal.textContent(), parkSchedule);
+  assert.equal(await citedOriginal.locator("mark").textContent(), parkQuote);
+
+  await page.getByText("Check the schedule", { exact: true }).click();
+  const searchHit = page.locator("#tools article");
+  await searchHit.getByText(englishSchedule, { exact: true }).waitFor();
+  await searchHit.getByText("Show original Dutch", { exact: true }).click();
+  assert.equal(await searchHit.locator("blockquote").textContent(), parkSchedule);
+  assert.equal(await searchHit.locator("mark").textContent(), parkQuote);
+
+  await page.getByRole("button", { name: "Park maintenance" }).click();
+  const reader = page.locator("#activity-document");
+  await reader.getByText(englishSchedule, { exact: true }).waitFor();
+  await reader.getByText("Show original Dutch", { exact: true }).click();
+  await reader.getByText(parkSchedule, { exact: true }).waitFor();
+
+  await page.locator("#language-trigger").click();
+  await page.getByRole("button", { name: "Nederlands" }).click();
+  await reader.getByText(parkSchedule, { exact: true }).waitFor();
+  assert.equal(await reader.getByText(englishSchedule, { exact: true }).count(), 0);
+  await citedOriginal.waitFor();
+  assert.equal(await citedOriginal.textContent(), parkQuote);
+});
+
+test("an English translation from another source date is never displayed", async t => {
+  const page = await openDemo(t, "en", [], {
+    sources: [park], translations: { [park.id]: { ...parkTranslation, date: "2026-10-28" } },
+  });
+  await page.getByRole("button", { name: "Park maintenance" }).click();
+  const reader = page.locator("#activity-document");
+  await reader.getByText(parkSchedule, { exact: true }).waitFor();
+  assert.equal(await reader.getByText(englishSchedule, { exact: true }).count(), 0);
+});
 
 test("English searches show their public goals and open the original source passage", async t => {
   const goals = ["Find outdoor activities on Wednesday or Friday", "Check the park maintenance schedule"];

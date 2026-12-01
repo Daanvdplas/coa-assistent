@@ -541,6 +541,7 @@ fn router_with_benchmarks(app: App, benchmarks: Arc<benchmarks::Benchmarks>) -> 
  .route("/assets/coa-symbol.svg",get(||async{([(header::CONTENT_TYPE,"image/svg+xml")],include_str!("../static/site/coa-symbol.svg"))}))
  .route("/assets/language.js",get(||async{([(header::CONTENT_TYPE,"text/javascript; charset=utf-8")],include_str!("../static/site/language.js"))}))
  .route("/assets/demo.js",get(||async{([(header::CONTENT_TYPE,"text/javascript; charset=utf-8")],include_str!("../static/site/demo.js"))}))
+ .route("/assets/activities.en.json",get(||async{([(header::CONTENT_TYPE,"application/json; charset=utf-8")],include_str!("../static/site/activities.en.json"))}))
  .route("/api/evals/rag",get(rag_evaluation_results))
  .route("/api/evals/rag/catalog",get(eval_jobs::catalog))
  .route("/api/evals/rag/runs",post(eval_jobs::start))
