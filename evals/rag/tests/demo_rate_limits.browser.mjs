@@ -74,6 +74,14 @@ test("the demo accepts a question without offering a choice of search method", a
   assert.equal(await page.locator("#form").getByRole("combobox").count(), 0);
 });
 
+test("the demo footer shows the short project notice in both languages", async t => {
+  const page = await submitQuestion(t, "demo_rate_limit", 30);
+  const footer = page.getByRole("contentinfo");
+  assert.equal(await footer.innerText(), "Eigen leerproject, geen intern COA-plan. Alle gegevens zijn verzonnen.");
+  await selectEnglish(page);
+  assert.equal(await footer.innerText(), "An independent learning project, not an internal COA plan. All data is fictional.");
+});
+
 test("network limit rounds up and shows the remaining time after switching languages", async t => {
   const page = await submitQuestion(t, "ip_rate_limit", 61);
   const status = page.getByRole("status");

@@ -75,6 +75,16 @@ test("English searches show their public goals and open the original source pass
   await page.getByText(parkSchedule, { exact: true }).waitFor();
 });
 
+test("the desktop answer panel fits the text reading area", async t => {
+  const page = await answerQuestion(t, "en", []);
+  const unusedWidth = await page.locator(".answer-panel").evaluate(panel => {
+    const style = getComputedStyle(panel);
+    const contentWidth = panel.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    return contentWidth - panel.querySelector("#answer").getBoundingClientRect().width;
+  });
+  assert.ok(unusedWidth < 2, `The panel extends ${unusedWidth}px past the text reading area`);
+});
+
 test("Dutch searches use Dutch labels and switching the interface uses localized fallback labels", async t => {
   const goals = ["Zoek buitenactiviteiten op woensdag of vrijdag", "Controleer het schema van parkonderhoud"];
   const page = await answerQuestion(t, "nl", goals);
