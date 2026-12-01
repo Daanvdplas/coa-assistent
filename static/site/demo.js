@@ -103,7 +103,7 @@
     block.append(document.createTextNode(text.slice(cursor)));
     return block;
   }
-  function localizedPassage(sourceId, date, sectionId, ...original) {
+  function localizedPassage(sourceId, date, sectionId, original, disclosedOriginal = original) {
     if (language() !== "en" || !date) return original;
     const activityTranslation = englishActivities?.[sourceId];
     if (activityTranslation?.date !== date) return original;
@@ -112,7 +112,7 @@
     const translation = node("p", text, "translated-passage");
     translation.lang = "en";
     const disclosure = node("details", undefined, "original-source");
-    disclosure.append(node("summary", t("showOriginalDutch")), ...original);
+    disclosure.append(node("summary", t("showOriginalDutch")), ...disclosedOriginal);
     return [node("small", t("englishTranslation")), translation, disclosure];
   }
   function positionOpenInfo() {
@@ -161,7 +161,8 @@
       evidence.dataset.section = section.id;
       evidence.append(node("h3", sourceTitle(section.source_id) + " · " + heading(section.heading)));
       const original = Array.from(quotes, quote => quotedPassage(quote, []));
-      evidence.append(...localizedPassage(section.source_id, section.source_date, section.id, ...original));
+      const fullOriginal = quotedPassage(section.text, [...quotes]);
+      evidence.append(...localizedPassage(section.source_id, section.source_date, section.id, original, [fullOriginal]));
       evidence.append(node("small", t("published", { date: section.source_date })));
       el("citations").append(evidence);
     }
@@ -181,7 +182,7 @@
         const original = quotedPassage(section.text, quotes);
         evidence.append(
           node("h3", sourceTitle(section.source_id) + " · " + heading(section.heading)),
-          ...localizedPassage(section.source_id, section.source_date, section.id, original),
+          ...localizedPassage(section.source_id, section.source_date, section.id, [original]),
           node("small", t("published", { date: section.source_date })),
         );
         step.append(evidence);
@@ -221,7 +222,7 @@
       item.id = "source-" + doc.id + "-" + section.id;
       const text = node("p", section.text);
       text.lang = "nl";
-      item.append(node("h4", heading(section.heading)), ...localizedPassage(doc.id, doc.date, section.id, text));
+      item.append(node("h4", heading(section.heading)), ...localizedPassage(doc.id, doc.date, section.id, [text]));
       sections.append(item);
     });
     reader.append(header, sections);

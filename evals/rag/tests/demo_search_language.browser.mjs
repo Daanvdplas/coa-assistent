@@ -112,12 +112,14 @@ test("English source translations retain the exact Dutch evidence in every sourc
   });
   const cited = page.locator("#citations article");
   await cited.getByText(englishSchedule, { exact: true }).waitFor();
-  const citedOriginal = cited.getByText(parkQuote, { exact: true });
+  const citedOriginal = cited.locator("blockquote");
   assert.equal(await citedOriginal.isVisible(), false);
   await cited.getByText("Show original Dutch", { exact: true }).focus();
   await page.keyboard.press("Enter");
   await citedOriginal.waitFor();
   assert.equal(await citedOriginal.getAttribute("lang"), "nl");
+  assert.equal(await citedOriginal.textContent(), parkSchedule);
+  assert.equal(await citedOriginal.locator("mark").textContent(), parkQuote);
 
   await page.getByText("Check the schedule", { exact: true }).click();
   const searchHit = page.locator("#tools article");
@@ -136,7 +138,8 @@ test("English source translations retain the exact Dutch evidence in every sourc
   await page.getByRole("button", { name: "Nederlands" }).click();
   await reader.getByText(parkSchedule, { exact: true }).waitFor();
   assert.equal(await reader.getByText(englishSchedule, { exact: true }).count(), 0);
-  await cited.getByText(parkQuote, { exact: true }).waitFor();
+  await citedOriginal.waitFor();
+  assert.equal(await citedOriginal.textContent(), parkQuote);
 });
 
 test("an English translation from another source date is never displayed", async t => {
