@@ -107,7 +107,7 @@ Identity comes from the TCP peer, normalizing IPv4-mapped IPv6 and IPv6 to /64. 
 
 ## Browser behavior
 
-The demo shows compact expandable activities, one question, the literal answer and inspected search actions. Each action retains its exact query, ordered hits and any repeated passages. Citation highlights refer to the same document, date and section. IDs, top-k, similarity scores and internal statuses are not displayed as answer content. There is no separate unknowns list or judgment flow; backend fields remain available.
+The demo shows compact expandable activities, one question, the literal answer and expandable search actions. Each action shows its goal when available in the interface language or a numbered label otherwise. Opening it shows the ordered hits, including repeated passages. The run data retains the exact query. Citation highlights refer to the same document, date and section. IDs, top-k, similarity scores and internal statuses are not displayed as answer content. There is no separate unknowns list or judgment flow; backend fields remain available.
 
 The language menu selects the language of the interface and **new** answers. English is the browser default for new visitors and when the stored preference is missing, invalid, or blocked. `localStorage['coa-demo-language']` stores the visitor’s choice. `sessionStorage['coa-test-session']` stores the current session ID. Changing language sends no model/search request and preserves question text, opened sources and existing answers. Source paragraphs and exact quotes remain Dutch. Activity names and section headings are translated screen labels. Shared navigation and the technical explanation follow the language preference.
 

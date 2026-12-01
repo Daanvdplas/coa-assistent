@@ -14,6 +14,7 @@
     .embedding-lesson h2 { margin:0 0 12px; }
     .embedding-lesson h3 { margin:24px 0 10px; }
     .embedding-lesson header h1 { text-align:center; margin-bottom:24px; }
+    .embedding-lesson .rag-overview { margin-top:32px; }
     .embedding-lesson figure { margin:18px 0; }
     .embedding-lesson figcaption { font-size:.8125rem; color:var(--muted); margin-top:8px; }
     .embedding-pair { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
@@ -49,6 +50,7 @@
 <article class="embedding-lesson">
   <header>
     <h1 id="overview-heading"><span class="locale-nl" lang="nl">Hoe werkt de COA Assistent?</span><span class="locale-en" lang="en">How does the COA Assistant work?</span></h1>
+    <p class="locale-en" lang="en">Imagine asking the COA assistant: “What outdoor activities can I do on a Wednesday or Friday?”</p>
     <figure class="rag-architecture">
       <div class="architecture-scroll" tabindex="0" role="region" aria-labelledby="overview-heading">
         <div class="architecture-canvas locale-nl" lang="nl"><svg xmlns="http://www.w3.org/2000/svg" width="1600" height="820" viewBox="0 0 1600 820" role="img" aria-labelledby="coa-diagram-nl-diagram-title" id="coa-diagram-page-nl" aria-describedby="coa-diagram-nl-diagram-description">
@@ -107,51 +109,59 @@
     </figure>
   </header>
 
-  <section id="database" aria-labelledby="database-heading">
-    <h2 id="database-heading"><span class="locale-nl" lang="nl">De database voorbereiden</span><span class="locale-en" lang="en">Preparing the database</span></h2>
-    <p class="locale-nl" lang="nl">De activiteitendocumenten worden aan de hand van hun tussenkopjes in 72 tekststukken opgedeeld en geëmbed. De database bewaart de originele tekst, de brongegevens en de embedding.</p>
-    <p class="locale-en" lang="en">The activity documents are split into 72 pieces of text at their headings. Each piece is then embedded. The database stores the original text, its source details and the embedding.</p>
-    <p class="locale-nl" lang="nl">De zoekmethode van de RAG combineert zoeken op betekenis en op woorden. Neem de zoekvraag “Kan ik dinsdag met planten werken?” De betekenis van “met planten werken” kan naar Tuinieren wijzen. Het woord “dinsdag” helpt om het tekststuk over de planning te vinden.</p>
-    <p class="locale-en" lang="en">RAG’s search method combines meaning and word matching. Take the search query “Can I work with plants on Tuesday?” The meaning of “work with plants” can point to Gardening. The requested day helps narrow the search to the relevant schedule.</p>
+  <div class="locale-en" lang="en">
+    <p>The language model, the “brain” in the diagram, turns your question into a search query. It uses RAG (retrieval-augmented generation) to look up relevant pieces of text in the database. RAG can return several passages, and the brain can search again if it needs more information.</p>
+    <p>In the demo, one activity that fits is <strong>Park maintenance</strong>. The work takes place outdoors on Fridays. If the first search finds the activity description but misses the schedule, the brain can ask RAG to look up “Park maintenance schedule”. Once it has enough information, it writes an answer with sources.</p>
+    <section class="rag-overview" aria-labelledby="rag-overview-heading">
+      <h2 id="rag-overview-heading">How does RAG work?</h2>
+      <p>The activity documents are split into 72 pieces of text. An embedding model turns each piece into a list of numbers. The database stores the original text, its source details and the embedding.</p>
+      <h3>How does embedding work?</h3>
+      <p>Think of an embedding as a set of coordinates on a map. For example, the model might turn “apple” into a list like <code>[0.12, -0.85, 0.44, …]</code>. On that map, “apple” and “banana” would typically sit closer together than “apple” and “airplane”.</p>
+      <p>The same idea works for sentences and longer pieces of text. Comparing their embeddings helps the search find text with a similar meaning.</p>
+      <h3>How does RAG search?</h3>
+      <p>RAG combines meaning and keyword search. For meaning search, the same embedding model that prepared the documents also embeds the search query. The search compares the query’s embedding with those in the database, so “work with plants” can match a passage about gardening.</p>
+      <p>Keyword search looks for words that appear in both the query and the source text. For example, “Monday” in a query can match “Monday” in a document.</p>
+    </section>
+  </div>
+
+  <section id="database" class="locale-nl" lang="nl" aria-labelledby="database-heading">
+    <h2 id="database-heading">De database voorbereiden</h2>
+    <p>De activiteitendocumenten worden aan de hand van hun tussenkopjes in 72 tekststukken opgedeeld en geëmbed. De database bewaart de originele tekst, de brongegevens en de embedding.</p>
+    <p>De zoekmethode van de RAG combineert zoeken op betekenis en op woorden. Neem de zoekvraag “Kan ik dinsdag met planten werken?” De betekenis van “met planten werken” kan naar Tuinieren wijzen. Het woord “dinsdag” helpt om het tekststuk over de planning te vinden.</p>
   </section>
 
-  <section id="embeddings" aria-labelledby="embeddings-heading">
-    <h2 id="embeddings-heading"><span class="locale-nl" lang="nl">Hoe werkt embedden?</span><span class="locale-en" lang="en">How does embedding work?</span></h2>
+  <section id="embeddings" class="locale-nl" lang="nl" aria-labelledby="embeddings-heading">
+    <h2 id="embeddings-heading">Hoe werkt embedden?</h2>
     <figure>
       <div class="embedding-pair">
-        <div class="embedding-tile"><small><span class="locale-nl" lang="nl">Tekst over de activiteit</span><span class="locale-en" lang="en">Activity text</span></small><p><span class="locale-nl" lang="nl">Tuinieren: we kweken groenten en bloemen.</span><span class="locale-en" lang="en">Gardening: we grow vegetables and flowers.</span></p></div>
-        <div class="embedding-tile"><small><span class="locale-nl" lang="nl">Zoekvraag</span><span class="locale-en" lang="en">Search query</span></small><p><span class="locale-nl" lang="nl">Wanneer kan ik met planten werken?</span><span class="locale-en" lang="en">When can I work with plants?</span></p></div>
+        <div class="embedding-tile"><small>Tekst over de activiteit</small><p>Tuinieren: we kweken groenten en bloemen.</p></div>
+        <div class="embedding-tile"><small>Zoekvraag</small><p>Wanneer kan ik met planten werken?</p></div>
       </div>
       <div class="embedding-converter" aria-hidden="true">↓</div>
       <div class="embedding-pair">
-        <div class="embedding-tile"><small><span class="locale-nl" lang="nl">Getallen van de tekst</span><span class="locale-en" lang="en">Text’s numbers</span></small><p class="embedding-numbers">[0.2, 0.8, …]</p></div>
-        <div class="embedding-tile"><small><span class="locale-nl" lang="nl">Getallen van de zoekvraag</span><span class="locale-en" lang="en">Search query’s numbers</span></small><p class="embedding-numbers">[0.3, 0.7, …]</p></div>
+        <div class="embedding-tile"><small>Getallen van de tekst</small><p class="embedding-numbers">[0.2, 0.8, …]</p></div>
+        <div class="embedding-tile"><small>Getallen van de zoekvraag</small><p class="embedding-numbers">[0.3, 0.7, …]</p></div>
       </div>
-      <figcaption><span class="locale-nl" lang="nl">Vereenvoudigd voorbeeld.</span><span class="locale-en" lang="en">Simplified example.</span></figcaption>
+      <figcaption>Vereenvoudigd voorbeeld.</figcaption>
     </figure>
-    <h3><span class="locale-nl" lang="nl">Zoeken op betekenis</span><span class="locale-en" lang="en">Search by meaning</span></h3>
-    <p class="locale-nl" lang="nl">Hetzelfde model maakt de embeddings voor de tekststukken en de zoekvraag. De zoekfunctie vergelijkt die getallen. Op de kaart liggen teksten met een vergelijkbare betekenis dicht bij elkaar.</p>
-    <p class="locale-en" lang="en">The same model creates the embeddings for the pieces of text and the search query. The search function compares those numbers. On the map, texts with similar meanings are close together.</p>
+    <h3>Zoeken op betekenis</h3>
+    <p>Hetzelfde model maakt de embeddings voor de tekststukken en de zoekvraag. De zoekfunctie vergelijkt die getallen. Op de kaart liggen teksten met een vergelijkbare betekenis dicht bij elkaar.</p>
     <figure>
       <div class="meaning-map">
-        <span class="meaning-point meaning-question"><span class="locale-nl" lang="nl">Wanneer kan ik met planten werken?</span><span class="locale-en" lang="en">When can I work with plants?</span></span>
-        <span class="meaning-point meaning-garden"><span class="locale-nl" lang="nl">Tuinieren</span><span class="locale-en" lang="en">Gardening</span></span>
-        <span class="meaning-point meaning-bicycle"><span class="locale-nl" lang="nl">Fietsen repareren</span><span class="locale-en" lang="en">Bicycle repair</span></span>
+        <span class="meaning-point meaning-question">Wanneer kan ik met planten werken?</span>
+        <span class="meaning-point meaning-garden">Tuinieren</span>
+        <span class="meaning-point meaning-bicycle">Fietsen repareren</span>
       </div>
     </figure>
-    <h3><span class="locale-nl" lang="nl">Hoe wordt tekst een lijst getallen?</span><span class="locale-en" lang="en">How does text become a list of numbers?</span></h3>
-    <p class="locale-nl" lang="nl">Het model deelt de tekst op in woorden en stukjes van woorden. Voor elk stukje haalt het een lijst getallen op die het tijdens de training heeft geleerd. Daarna past het die getallen aan op basis van de rest van de tekst. Zo krijgt ‘bank’ andere getallen in ‘op de bank zitten’ dan in ‘geld op de bank zetten’.</p>
-    <p class="locale-en" lang="en">The model splits the text into words and parts of words. For each piece, it looks up a list of numbers it learned during training. It then adjusts those numbers based on the rest of the text. That’s why ‘bank’ gets different numbers in ‘sit by the river bank’ and ‘put money in the bank’.</p>
-    <p class="locale-nl" lang="nl">Het model neemt het gemiddelde van de aangepaste lijsten. Zo krijg je één lijst van 384 getallen voor dat tekststuk of die zoekvraag.</p>
-    <p class="locale-en" lang="en">The model averages the adjusted lists. This gives you one list of 384 numbers for that piece of text or search query.</p>
+    <h3>Hoe wordt tekst een lijst getallen?</h3>
+    <p>Het model deelt de tekst op in woorden en stukjes van woorden. Voor elk stukje haalt het een lijst getallen op die het tijdens de training heeft geleerd. Daarna past het die getallen aan op basis van de rest van de tekst. Zo krijgt ‘bank’ andere getallen in ‘op de bank zitten’ dan in ‘geld op de bank zetten’.</p>
+    <p>Het model neemt het gemiddelde van de aangepaste lijsten. Zo krijg je één lijst van 384 getallen voor dat tekststuk of die zoekvraag.</p>
   </section>
 
-  <section id="rag" aria-labelledby="rag-heading">
-    <h2 id="rag-heading"><span class="locale-nl" lang="nl">Hoe gebruikt het brein (LLM) de RAG?</span><span class="locale-en" lang="en">How does the brain (LLM) use RAG?</span></h2>
-    <p class="locale-nl" lang="nl">Het brein in het diagram is het taalmodel (LLM). Het maakt een zoekvraag op basis van je vraag. RAG zoekt de tekststukken erbij en geeft de originele tekst en brongegevens terug.</p>
-    <p class="locale-en" lang="en">The brain in the diagram is the language model (LLM). It turns your question into a search query. RAG finds the relevant pieces and returns the original text and source details.</p>
-    <p class="locale-nl" lang="nl">Een brede zoekactie kan tekststukken over tijd, locatie en begeleiding opleveren. Als de begintijd ontbreekt, kan het taalmodel daar apart naar zoeken. Die vervolgzoekactie kan minder tekststukken teruggeven. Met de gevonden tekststukken schrijft het taalmodel een antwoord met bronnen.</p>
-    <p class="locale-en" lang="en">A broad search can return text about the schedule, location and support. If the start time is missing, the language model can search for that detail. That follow-up search may return fewer passages. The language model uses the text it found to write an answer with sources.</p>
+  <section id="rag" class="locale-nl" lang="nl" aria-labelledby="rag-heading">
+    <h2 id="rag-heading">Hoe gebruikt het brein (LLM) de RAG?</h2>
+    <p>Het brein in het diagram is het taalmodel (LLM). Het maakt een zoekvraag op basis van je vraag. RAG zoekt de tekststukken erbij en geeft de originele tekst en brongegevens terug.</p>
+    <p>Een brede zoekactie kan tekststukken over tijd, locatie en begeleiding opleveren. Als de begintijd ontbreekt, kan het taalmodel daar apart naar zoeken. Die vervolgzoekactie kan minder tekststukken teruggeven. Met de gevonden tekststukken schrijft het taalmodel een antwoord met bronnen.</p>
   </section>
   <p class="lesson-links"><a href="/" data-i18n="demo">Demo</a> · <a href="https://github.com/Daanvdplas/coa-assistent"><span class="locale-nl" lang="nl">Bekijk de code</span><span class="locale-en" lang="en">Explore the code</span></a></p>
 </article>

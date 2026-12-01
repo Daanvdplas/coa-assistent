@@ -44,7 +44,7 @@
     answerSourcesInfoLabel: ["Uitleg over gebruikte bronnen", "About sources used"],
     answerSourcesInfo: ["Deze bronpassages heeft de assistent bij zijn antwoord aangehaald.", "These are the source passages the assistant cited for its answer."],
     searchActionsInfoLabel: ["Uitleg over zoekacties", "About searches"],
-    searchActionsInfo: ["Dit zijn de zoekvragen en de bronstukken die terugkwamen. Een gevonden bronstuk hoeft niet in het antwoord te zijn aangehaald.", "These are the search queries and the source passages they returned. A retrieved passage is not necessarily cited in the answer."],
+    searchActionsInfo: ["Open een zoekactie om de gevonden bronpassages te bekijken. Het antwoord kan een deel daarvan aanhalen.", "Open a search to see the source passages it returned. The answer may cite some of those passages."],
     searchActionsCount: ["Zoekacties ({count})", "Searches ({count})"],
     searchQuery: ["Zoekvraag", "Search query"],
     starting: ["Uitvoering starten…", "Starting the run…"],
