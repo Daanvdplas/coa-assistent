@@ -8,8 +8,8 @@
     technical: ["Hoe het werkt", "How it works"],
     code: ["Bekijk de code", "View the code"],
     projectNotice: [
-      "Eigen leerproject, geen intern COA-plan. Alle gegevens zijn verzonnen. Meedoen is vrijwillig; een medewerker bespreekt opties met de bewoner. De demo wijzigt geen dossiers, verstuurt geen berichten en meldt niemand aan.",
-      "An independent learning project, not an internal COA plan. All data is fictional. Participation is voluntary; a staff member discusses options with the resident. The demo does not change records, send messages or register anyone."
+      "Eigen leerproject, geen intern COA-plan. Alle gegevens zijn verzonnen.",
+      "An independent learning project, not an internal COA plan. All data is fictional."
     ],
     questionPrivacy: [
       "Gebruik geen persoonsgegevens. OpenAI verwerkt je vraag en bronpassages. De publieke demo gebruikt Cloudflare en bewaart vragen, antwoorden en zoekstappen totdat de beheerder ze laat verwijderen.",
