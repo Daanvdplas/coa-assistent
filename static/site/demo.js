@@ -124,10 +124,11 @@
   window.addEventListener("scroll", positionOpenInfo, { passive: true });
   function showRun(run) {
     currentRun = run;
+    const answerLanguage = run.context?.answer_language || "nl";
     el("result").hidden = false;
     el("result-title").textContent = t(run.status === "failed" ? "failedTitle" : "answer");
     el("answer").textContent = run.status === "failed" ? t(failureKey(run.error)) : run.result?.answer?.text || t("pendingAnswer");
-    el("answer").lang = run.result?.answer?.text ? run.context?.answer_language || "nl" : language();
+    el("answer").lang = run.result?.answer?.text ? answerLanguage : language();
     el("answer").classList.toggle("error", run.status === "failed");
     const citations = run.result?.answer?.citations || [];
     const calls = run.result?.tool_calls || [];
@@ -157,10 +158,11 @@
     }
     el("answer-sources").hidden = !citedSections.size;
     el("tools").replaceChildren();
-    calls.forEach(call => {
+    calls.forEach((call, index) => {
       const item = node("li", undefined, "search-action");
       const step = node("details", undefined, "search-step");
-      step.append(node("summary", call.query, "search-query"));
+      const goal = answerLanguage === language() ? call.search_goal?.trim() : "";
+      step.append(node("summary", goal || t("searchAction", { number: index + 1 }), "search-query"));
       (call.result?.hits || []).forEach(hit => {
         const evidence = node("article", undefined, "retrieved");
         evidence.dataset.source = hit.section.source_id;
