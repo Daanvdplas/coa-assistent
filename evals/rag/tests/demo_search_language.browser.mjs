@@ -102,15 +102,22 @@ test("the English guide begins with the visitor's question and keeps the Dutch g
   });
   await page.goto("http://coa.test/techniek/");
   const article = page.getByRole("article");
-  assert.equal(await article.locator("p:visible").first().innerText(),
+  const opening = article.locator("p:visible").first();
+  assert.equal(await opening.innerText(),
     "Imagine asking the COA assistant: “What outdoor activities can I do on a Wednesday or Friday?”");
+  assert.equal(await opening.evaluate(element => element.previousElementSibling?.matches(".rag-architecture")), true);
   assert.deepEqual(await article.getByRole("heading").allInnerTexts(), [
     "How does the COA Assistant work?",
-    "How does RAG work?",
+    "What’s in the database?",
     "How does embedding work?",
-    "How does RAG search?",
+    "How does the search tool find passages?",
   ]);
-  assert.match(await article.innerText(), /turns your question into a search query/);
+  const diagram = article.getByRole("img", { name: "How does the COA assistant work?" });
+  assert.match(await diagram.textContent(), /Retrieval/);
+  assert.equal(await diagram.locator('[data-node="search"] text').textContent(), "Search tool");
+  assert.equal(await diagram.locator('[data-node="model"] text').textContent(), "Language model");
+  assert.match(await article.innerText(), /sends a search query to the search tool/);
+  assert.match(await article.innerText(), /retrieval-augmented generation \(RAG\)/);
   assert.match(await article.innerText(), /Park maintenance/);
   assert.doesNotMatch(await article.innerText(), /parkonderhoud|woensdag/i);
 
