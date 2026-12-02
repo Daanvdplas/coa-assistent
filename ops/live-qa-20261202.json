@@ -1,0 +1,72 @@
+[
+  {
+    "language": "en",
+    "questions": [
+      "For Tuesday gardening, what time should I arrive, where do I go, and will someone show me the work if I speak only basic Dutch?",
+      "When and where does Friday park maintenance meet, and can a volunteer show me what to do if I need to work slowly and take breaks?"
+    ]
+  },
+  {
+    "language": "nl",
+    "questions": [
+      "Welke activiteiten kan ik op dinsdagmiddag binnen doen? Noem alle opties met hun tijden en locaties.",
+      "Ik wil fietsen opknappen, maar heb geen ervaring. Krijg ik hulp, moet ik zelf gereedschap meenemen en weet je of er nu plek is?"
+    ]
+  },
+  {
+    "language": "en",
+    "questions": [
+      "For the Thursday walking group, what time should I arrive, where do we meet, and how far is the walk?",
+      "Is the Thursday walking route wheelchair accessible, and is there a volunteer who walks with the group?"
+    ]
+  },
+  {
+    "language": "en",
+    "questions": [
+      "Can I join Cooking together this Friday if I have never cooked before and only understand simple Dutch? What time is it and what help will I get?",
+      "Do I need to pay or bring an apron or utensils for Cooking together, and can you tell me whether there is a place available now?"
+    ]
+  },
+  {
+    "language": "en",
+    "questions": [
+      "For the Community library, what Dutch level do I need to read aloud, and is one-to-one language support available for beginners?",
+      "At Digital support, can I make a real payment, and do I need my own laptop or account?"
+    ]
+  },
+  {
+    "language": "en",
+    "questions": [
+      "Can I join Digital support on Thursday if I have never used a computer and cannot read Dutch on my own? When does it actually meet, and what help is there?",
+      "At Digital support, can I submit a real application or make a payment? Do I need to bring a device or use a personal account or password?"
+    ]
+  },
+  {
+    "language": "en",
+    "questions": [
+      "When and where does the Music group meet, is it indoors, and is transport provided?",
+      "Can I join the Music group as a complete beginner, do I need to bring an instrument, and are there spaces available now?"
+    ]
+  },
+  {
+    "language": "en",
+    "questions": [
+      "When is the Sewing café, is it free, and do I need to bring fabric, needles or a sewing machine?",
+      "At the Sewing café, can I use a sewing machine before the volunteer explains it, and is there definitely a place available now?"
+    ]
+  },
+  {
+    "language": "en",
+    "questions": [
+      "When does Chess meet, and can I join if I’ve never played and speak only a little Dutch?",
+      "Is there definitely a spot at Chess today, and do I need to bring or pay for anything?"
+    ]
+  },
+  {
+    "language": "nl",
+    "questions": [
+      "Wanneer en waar is het Taalcafé, en kan ik meedoen als ik nog weinig Nederlands spreek?",
+      "Is het Taalcafé gratis, moet ik zelf iets meenemen en wordt vervoer geregeld?"
+    ]
+  }
+]

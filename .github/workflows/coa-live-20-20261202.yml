@@ -1,0 +1,49 @@
+name: One-time COA live review
+
+on:
+  push:
+    branches:
+      - qa/coa-live-20-20261202-01
+
+permissions:
+  contents: read
+
+concurrency:
+  group: coa-live-20-20261202-01
+  cancel-in-progress: false
+
+jobs:
+  agent:
+    if: >-
+      ${{ github.repository_id == '1425707184' &&
+      github.ref == 'refs/heads/qa/coa-live-20-20261202-01' &&
+      github.event_name == 'push' && github.event.repository.private == false &&
+      github.event.created == true && github.event.deleted == false &&
+      github.event.forced == false && github.run_number == '1' && github.run_attempt == '1' }}
+    name: QA agent ${{ matrix.slot }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      max-parallel: 5
+      matrix:
+        slot: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    env:
+      COA_QA_SLOT: ${{ matrix.slot }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '22.22.0'
+      - name: Submit the two fictional questions
+        run: node ops/live-qa-20261202.ts
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: coa-live-qa-${{ matrix.slot }}
+          path: ${{ runner.temp }}/coa-qa/slot-${{ matrix.slot }}.json
+          if-no-files-found: warn
+          retention-days: 1
