@@ -11,10 +11,6 @@
       "Eigen leerproject, geen intern COA-plan. Alle gegevens zijn verzonnen.",
       "An independent learning project, not an internal COA plan. All data is fictional."
     ],
-    questionPrivacy: [
-      "Gebruik geen persoonsgegevens. OpenAI verwerkt je vraag en bronpassages. De publieke demo gebruikt Cloudflare en bewaart vragen, antwoorden en zoekstappen totdat de beheerder ze laat verwijderen.",
-      "Do not enter personal data. OpenAI processes your question and source passages. The public demo uses Cloudflare and keeps questions, answers and search steps until the operator authorizes deletion."
-    ],
     projectShortNotice: [
       "Eigen leerproject, geïnspireerd door de COA-use case. Alle activiteiten zijn verzonnen.",
       "An independent learning project inspired by the COA use case. All activities are fictional."

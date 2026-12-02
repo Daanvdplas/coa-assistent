@@ -129,7 +129,7 @@ Begin with maintenance `config/Caddyfile.quick-tunnel`: loopback 9899, automatic
 
 The app variant keeps the public allowlist and rejects worker/admin routes. It overwrites `X-Real-IP` from edge-supplied `CF-Connecting-IP`, only via its owned local tunnel. With an isolated fake backend, prove spoofed public `CF-Connecting-IP`, `X-Real-IP` and `X-Forwarded-For` do not become visitor identity. Without evidence, trust no forwarded address and use a conservative shared counter. Public results must remain read-only.
 
-Cloudflare terminates TLS and processes traffic. The question form identifies Cloudflare, OpenAI and private trace storage and tells visitors to avoid personal data. Keep maintenance mode until privacy, budget, UI and release conditions are approved.
+Cloudflare terminates TLS and processes traffic. [Privacy](privacy.md) describes external processing, trace storage and the fictional-data policy. Keep maintenance mode until privacy, budget, UI and release conditions are approved.
 
 Before changes, privately record `tailscale serve status --json` and PID/start identities of existing private services; compare afterwards without publishing those details. Do not run `tailscale serve reset`, enable Funnel on an existing private port or change broad policies. Stop the tunnel with `systemctl stop coa-demo-tunnel.service`, without a quota reset or coupled app stop. Retain the original IP-route configuration for a separately reviewed permanent route.
 
@@ -138,7 +138,7 @@ Before changes, privately record `tailscale serve status --json` and PID/start i
 Require independent review of the built release and actual public route before sharing a new link:
 
 1. Trusted HTTPS is reachable outside Tailscale; HTTP redirects appropriately. Commit/assets match the approved package.
-2. Sources, language choice, mobile flow, single expanded activity and saved reports work. The question area identifies an independent fictional prototype and external processing, prohibiting personal data.
+2. Sources, language choice, mobile flow, single expanded activity and saved reports work. The footer identifies the demo as an independent learning project with fictional data.
 3. One explicitly approved bounded fictional question works with real evidence, within the same spending budget. Old smoke tests are not billing evidence.
 4. Visitors have separate sessions. Check proxy identity, 429/`Retry-After`, full capacity and denied routes without unlimited model calls.
 5. Restart preserves cap/usage; parallel work cannot overspend reservations. Stop blocks new attempts. A local timeout does not prove cancellation of accepted provider work.

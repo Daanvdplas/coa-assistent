@@ -99,7 +99,9 @@ test("the activities are displayed above the question", async t => {
     assert.equal(await page.getByRole("heading", { name: "Activities", exact: true }).count(), 1);
     assert.equal(await page.locator("#source-sections button").count(), 12);
     assert.equal(await page.locator("#form").evaluate(form => form.nextElementSibling.nextElementSibling.id), "result");
-    assert.equal(await page.locator("#question").getAttribute("aria-describedby"), "question-privacy");
+    const question = page.getByRole("textbox", { name: "Ask the COA assistant a question" });
+    assert.equal(await page.locator("#question-privacy").count(), 0);
+    assert.equal(await question.getAttribute("aria-describedby"), null);
   }
 });
 

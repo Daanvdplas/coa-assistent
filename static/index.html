@@ -74,7 +74,7 @@
     </style>
 
   <link rel="stylesheet" href="/assets/site.css?v=20261124-guided-only">
-<script src="/assets/language.js?v=20261202-activities-first" defer></script>
+<script src="/assets/language.js?v=20261202-question-form" defer></script>
 <script src="/assets/demo.js?v=20261201-english-sources" defer></script>
 </head>
   <body><nav class="site-nav demo-nav" aria-label="Main navigation"><span class="demo-name"><img class="coa-symbol" src="/assets/coa-symbol.svg" width="40" height="40" alt="" aria-hidden="true"><span data-i18n="brand">COA Assistent</span></span><a href="/" aria-current="page" data-i18n="demo">Demo</a><a href="/techniek/" data-i18n="technical">How it works</a><details class="language-switch" aria-label="Language"><summary id="language-trigger" class="language-trigger" aria-label="Choose language: English" title="Choose language: English" aria-expanded="false" aria-controls="language-options"><span id="current-language-flag" aria-hidden="true">🇬🇧</span></summary><div id="language-options" class="language-options" role="group" aria-label="Language"><button type="button" data-language="nl" lang="nl" aria-pressed="false"><span aria-hidden="true">🇳🇱</span> Nederlands</button><button type="button" data-language="en" lang="en" aria-pressed="true"><span aria-hidden="true">🇬🇧</span> English</button></div></details></nav>
@@ -87,8 +87,7 @@
       </section>
       <form id="form">
         <label for="question" data-i18n="questionLabel">Ask the COA assistant a question</label>
-        <p id="question-privacy" class="site-caption" data-i18n="questionPrivacy">Do not enter personal data. OpenAI processes your question and source passages. The public demo uses Cloudflare and keeps questions, answers and search steps until the operator authorizes deletion.</p>
-        <textarea id="question" class="run-control" aria-describedby="question-privacy" maxlength="1000" required placeholder="Which activities are there on Tuesday?"></textarea>
+        <textarea id="question" class="run-control" maxlength="1000" required placeholder="Which activities are there on Tuesday?"></textarea>
         <div class="example-questions" role="group" aria-labelledby="example-heading">
           <span id="example-heading" class="sr-only" data-i18n="exampleHeading">Try an example</span>
           <button class="example-question run-control" type="button" data-example="exampleLookupQuestion" data-i18n="exampleLookupLabel">Where and when can I garden?</button>
@@ -122,5 +121,5 @@
       </section>
     </main>
 
-  <footer class="site-footer"><span data-i18n="projectNotice">An independent learning project, not an internal COA plan. All data is fictional.</span></footer></body>
+  <footer class="site-footer"><span data-i18n="projectNotice">An independent learning project, not an internal COA plan. All data is fictional.</span> <a href="https://github.com/Daanvdplas/coa-assistent" data-i18n="code">View the code</a>.</footer></body>
 </html>

@@ -77,9 +77,12 @@ test("the demo accepts a question without offering a choice of search method", a
 test("the demo footer shows the short project notice in both languages", async t => {
   const page = await submitQuestion(t, "demo_rate_limit", 30);
   const footer = page.getByRole("contentinfo");
-  assert.equal(await footer.innerText(), "Eigen leerproject, geen intern COA-plan. Alle gegevens zijn verzonnen.");
+  const notice = footer.locator('[data-i18n="projectNotice"]');
+  assert.equal(await notice.innerText(), "Eigen leerproject, geen intern COA-plan. Alle gegevens zijn verzonnen.");
+  assert.equal(await footer.getByRole("link", { name: "Bekijk de code" }).count(), 1);
   await selectEnglish(page);
-  assert.equal(await footer.innerText(), "An independent learning project, not an internal COA plan. All data is fictional.");
+  assert.equal(await notice.innerText(), "An independent learning project, not an internal COA plan. All data is fictional.");
+  assert.equal(await footer.getByRole("link", { name: "View the code" }).getAttribute("href"), "https://github.com/Daanvdplas/coa-assistent");
 });
 
 test("network limit rounds up and shows the remaining time after switching languages", async t => {
