@@ -6,6 +6,8 @@ For example: “Which indoor activity can I join on Tuesday, and where and when 
 
 This is an independent prototype, not an official COA product. Use fictional information only: questions and retrieved passages are sent to OpenAI. Participation remains voluntary; the staff member checks the evidence and discusses options with the resident. Missing or outdated information stays unknown. The demo changes no records, sends no messages and enrolls nobody.
 
+The [project guide](docs/PROJECT_GUIDE.md) follows one question from the activity data to the answer and explains how we test and run the demo.
+
 ## Try it with your coding agent
 
 Clone or open this repository in your coding agent and ask:
