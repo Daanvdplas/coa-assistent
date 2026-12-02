@@ -85,23 +85,22 @@ async function answerQuestion(t, language, goals, fixture) {
   return page;
 }
 
-test("mobile visitors can ask before scrolling past activities", async t => {
-  const viewport = { width: 390, height: 844 };
+test("the activities are displayed above the question", async t => {
   const sources = Array.from({ length: 12 }, (_, i) => ({ ...park, id: `ACT-${i + 1}` }));
-  const page = await openDemo(t, "en", [], { sources, viewport, isMobile: true, hasTouch: true });
-
-  assert.equal(await page.locator("#source-sections button").count(), 12);
-  for (const selector of ["#question", '#form button[type="submit"]']) {
-    const position = await page.locator(selector).evaluate(element => {
-      const { top, bottom } = element.getBoundingClientRect();
-      return { top: top + scrollY, bottom: bottom + scrollY };
+  for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+    const mobile = viewport.width < 650;
+    const page = await openDemo(t, "en", [], { sources, viewport, isMobile: mobile, hasTouch: mobile });
+    const order = await page.locator(".demo-main").evaluate(main => {
+      const activities = main.querySelector("#source").getBoundingClientRect();
+      const question = main.querySelector("#form").getBoundingClientRect();
+      return activities.bottom <= question.top;
     });
-    assert.ok(position.top >= 0 && position.bottom <= viewport.height,
-      `${selector} is outside the first screen at ${position.top}–${position.bottom}px`);
+    assert.ok(order, `Activities should appear before the question at ${viewport.width}px`);
+    assert.equal(await page.getByRole("heading", { name: "Activities", exact: true }).count(), 1);
+    assert.equal(await page.locator("#source-sections button").count(), 12);
+    assert.equal(await page.locator("#form").evaluate(form => form.nextElementSibling.nextElementSibling.id), "result");
+    assert.equal(await page.locator("#question").getAttribute("aria-describedby"), "question-privacy");
   }
-  assert.equal(await page.locator("#form").evaluate(form => form.nextElementSibling.nextElementSibling.id), "result");
-  assert.equal(await page.locator("#result").evaluate(result => result.nextElementSibling.id), "source");
-  assert.equal(await page.locator("#question").getAttribute("aria-describedby"), "question-privacy");
 });
 
 test("English source translations retain the exact Dutch evidence in every source surface", async t => {

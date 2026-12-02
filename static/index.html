@@ -25,7 +25,7 @@
       .answer { white-space:pre-wrap; overflow-wrap:anywhere; font-size:1.0625rem; line-height:1.65; margin:0; }
       .retrieved small,.source-document>small { display:block; }
       blockquote { margin:8px 0; white-space:pre-wrap; overflow-wrap:anywhere; }
-      #source { margin:32px 0 24px; }
+      #source { margin-bottom:24px; }
       #source-heading { font-size:1rem; font-weight:650; line-height:1.4; margin:0 0 10px; }
       #source-sections { display:flex; flex-wrap:wrap; gap:1px; border:1px solid var(--line); background:var(--line); }
       #source .source-document { display:flex; align-items:center; justify-content:flex-start; gap:8px; flex:1 1 calc(25% - 1px); min-width:min(100%,10.5rem); min-height:44px; margin:0; padding:0 14px; border:0; border-radius:0; background:var(--surface); font-size:.9375rem; font-weight:500; text-align:start; overflow-wrap:anywhere; }
@@ -74,12 +74,17 @@
     </style>
 
   <link rel="stylesheet" href="/assets/site.css?v=20261124-guided-only">
-<script src="/assets/language.js?v=20261201-english-sources" defer></script>
+<script src="/assets/language.js?v=20261202-activities-first" defer></script>
 <script src="/assets/demo.js?v=20261201-english-sources" defer></script>
 </head>
   <body><nav class="site-nav demo-nav" aria-label="Main navigation"><span class="demo-name"><img class="coa-symbol" src="/assets/coa-symbol.svg" width="40" height="40" alt="" aria-hidden="true"><span data-i18n="brand">COA Assistent</span></span><a href="/" aria-current="page" data-i18n="demo">Demo</a><a href="/techniek/" data-i18n="technical">How it works</a><details class="language-switch" aria-label="Language"><summary id="language-trigger" class="language-trigger" aria-label="Choose language: English" title="Choose language: English" aria-expanded="false" aria-controls="language-options"><span id="current-language-flag" aria-hidden="true">🇬🇧</span></summary><div id="language-options" class="language-options" role="group" aria-label="Language"><button type="button" data-language="nl" lang="nl" aria-pressed="false"><span aria-hidden="true">🇳🇱</span> Nederlands</button><button type="button" data-language="en" lang="en" aria-pressed="true"><span aria-hidden="true">🇬🇧</span> English</button></div></details></nav>
     <main class="demo-main app-main">
       <h1 data-i18n="questionTitle">Find an activity that fits</h1>
+      <section id="source" aria-labelledby="source-heading">
+        <h2 id="source-heading" data-i18n="activities">Activities</h2>
+        <div id="source-sections"></div>
+        <section id="activity-document" class="activity-document" aria-labelledby="activity-document-title" hidden></section>
+      </section>
       <form id="form">
         <label for="question" data-i18n="questionLabel">Ask the COA assistant a question</label>
         <p id="question-privacy" class="site-caption" data-i18n="questionPrivacy">Do not enter personal data. OpenAI processes your question and source passages. The public demo uses Cloudflare and keeps questions, answers and search steps until the operator authorizes deletion.</p>
@@ -114,11 +119,6 @@
           <p id="search-actions-info" class="info-popover" popover="auto" data-i18n="searchActionsInfo">Open a search to see the source passages it returned. The answer may cite some of those passages.</p>
           <ol id="tools" class="search-actions"></ol>
         </section>
-      </section>
-      <section id="source" aria-labelledby="source-heading">
-        <h2 id="source-heading" data-i18n="activities">Browse activities</h2>
-        <div id="source-sections"></div>
-        <section id="activity-document" class="activity-document" aria-labelledby="activity-document-title" hidden></section>
       </section>
     </main>
 

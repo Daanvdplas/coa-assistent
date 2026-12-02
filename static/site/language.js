@@ -21,7 +21,7 @@
     ],
     technicalPageTitle: ["Hoe het werkt · COA Assistent", "How it works · COA Assistent"],
     resultsPageTitle: ["Tests en resultaten · COA Assistent", "Tests and results · COA Assistent"],
-    activities: ["Bekijk activiteiten", "Browse activities"],
+    activities: ["Activiteiten", "Activities"],
     closeDocument: ["Sluiten", "Close"],
     exampleHeading: ["Probeer een voorbeeld", "Try an example"],
     exampleLookupLabel: ["Waar en wanneer kan ik tuinieren?", "Where and when can I garden?"],
