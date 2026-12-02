@@ -79,11 +79,7 @@ New run metadata identifies `provider: openai`, `transport: responses_api`, `run
 
 ## Corpus and retrieval contracts
 
-[`CorpusId::DemoTwelve`](../src/corpus.rs) selects twelve documents, six sections each, with reference date **13 November 2026**. The first ten preserve `ExpandedTen` bytes; Schaken and Naaicafé have their own source IDs/dates. CLI `search`/`ask` defaults and legacy evaluations still use the original five documents unless a corpus is selected explicitly:
-
-```sh
-cargo run --locked -- search --corpus demo-twelve 'Wanneer kan ik schaken?'
-```
+[`CorpusId::DemoTwelve`](../src/corpus.rs) selects twelve documents, six sections each, with reference date **13 November 2026**. The first ten preserve `ExpandedTen` bytes; Schaken and Naaicafé have their own source IDs/dates. CLI `search`/`ask` defaults and legacy evaluations still use the original five documents unless a corpus is selected explicitly.
 
 The parser accepts at most twelve documents and rejects missing/duplicate IDs, invalid dates, empty headings/sections and duplicate section IDs within a document. Each passage retains document ID, section ID, title, heading and source date. Source dates are distinct from observations of available places; a schedule never proves current capacity.
 
@@ -94,6 +90,20 @@ The local quantized multilingual MiniLM model uses fastembed 7.1.2, 384 dimensio
 Guided search combines MiniLM and BM25 with a vector weight of 0.7. It ranks with a candidate limit of 30 and up to three starting sections, then expands within activities. Supported constraints can select whole source passages across the corpus. Each search uses a ceiling of 1,200 estimated section tokens. The policy version is checked against each completed Guided search before storing its run.
 
 The retrieval lab additionally offers RRF/weighted hybrid methods and document/SQLite profiles. Both stores feed the same canonical sections and exact f32 vectors to the same Rust scorer; SQLite is a storage/cache comparison, not a separate SQL vector or FTS ranker. Activity expansion adds whole related sections under a context ceiling. Typed user filters cannot come from expectations or case IDs; unknown source fields remain unknown. [Retrieval procedures and metrics](../evals/rag/docs/retrieval-lab.md) give the full contract.
+
+### Follow a Tuesday afternoon query
+
+The demo's answer model sends a query to the local `search_document` tool. The CLI passes the query below directly to the same Guided search. It uses local embeddings and prints the passages and selection details as JSON. [Search tool](../src/responses/rig_runtime.rs) · [Local setup](LOCAL_SETUP.md)
+
+```sh
+cargo run --locked -- search --corpus demo-twelve --method guided 'Welke activiteiten kan ik op dinsdagmiddag binnen doen? Noem alle opties met hun tijden en locaties.'
+```
+
+After ranking, Guided recognizes “alle opties” as a list request. The weekday rule strips `dinsdag` from `dinsdagmiddag` and accepts the `middag` suffix. The separate time rule sees the same suffix and requires overlap with 12:00–18:00. The query also requires an indoor venue. [Query rules](../src/retrieval/intake.rs#L470) · [Time rule](../src/retrieval/intake.rs#L431)
+
+Guided checks all twelve activities for these conditions and replaces the ranked passages with groups of original source sections. Fietsen opknappen qualifies because it runs Tuesday from 14:00 to 16:00 indoors. Guided returns its schedule (`S2`) and location (`S3`) together as evidence. [Activity check and evidence selection](../src/retrieval/intake.rs#L1494) · [Fietsen opknappen](../fixtures/bicycle-workshop.md) · [Evidence bundle test](../src/retrieval/intake.rs#L1666)
+
+For this kind of list, `guided_selection.exhaustive` means the checked conditions are resolved and all required evidence fits. It applies only to conditions Guided recognized. “Welke activiteiten zijn in de avond?” falls back to ranked results because evening has no time rule. Adding “op dinsdag” can activate the Tuesday filter alone. [Time rules](../src/retrieval/intake.rs#L431) · [Completeness check](../src/retrieval/intake.rs#L1619)
 
 ## Sessions, concurrency and network limits
 
