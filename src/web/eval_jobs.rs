@@ -98,7 +98,7 @@ pub(super) fn require_origin(headers: &HeaderMap, allowed: &[String]) -> Result<
         Err(reject(
             StatusCode::FORBIDDEN,
             "eval_origin",
-            "Start de zoektest vanaf de eigen evaluatiepagina.",
+            "Start the search test from its evaluation page.",
         ))
     }
 }
@@ -117,7 +117,7 @@ pub(super) fn require_local(peer: SocketAddr, headers: &HeaderMap) -> Result<(),
         Err(reject(
             StatusCode::FORBIDDEN,
             "eval_local_only",
-            "Start deze lokale zoektest rechtstreeks op deze computer, zonder doorstuurproxy.",
+            "Open the search test directly on this computer.",
         ))
     } else {
         Ok(())
@@ -128,7 +128,7 @@ fn owner(app: &App, headers: &HeaderMap) -> Result<String, ApiError> {
         .get("x-session-id")
         .and_then(|value| value.to_str().ok())
         .filter(|value| value.len() <= 100)
-        .ok_or_else(|| error("Start eerst een testsessie."))?
+        .ok_or_else(|| error("Start a test session first."))?
         .to_owned();
     locked(app)?.summary(&owner).map_err(error)?;
     Ok(owner)
@@ -150,7 +150,7 @@ impl Start {
             return Err(reject(
                 StatusCode::BAD_REQUEST,
                 "eval_selection",
-                "Kies een bestaande zoektest, zoekmethode en embeddingmodel.",
+                "Choose a valid search test, search method and embedding model.",
             ));
         }
         Ok(())
@@ -199,7 +199,7 @@ impl EvalJobs {
         let book = self
             .book
             .lock()
-            .map_err(|_| error("Zoektests zijn tijdelijk niet beschikbaar."))?;
+            .map_err(|_| error("Search tests are temporarily unavailable."))?;
         book.entries
             .get(id)
             .filter(|entry| entry.owner == owner)
@@ -208,7 +208,7 @@ impl EvalJobs {
                 reject(
                     StatusCode::NOT_FOUND,
                     "eval_not_found",
-                    "Deze zoektest bestaat niet in deze sessie.",
+                    "This search test does not exist in this session.",
                 )
             })
     }
@@ -251,7 +251,7 @@ impl EvalJobs {
         let mut book = self
             .book
             .lock()
-            .map_err(|_| error("Zoektests zijn tijdelijk niet beschikbaar."))?;
+            .map_err(|_| error("Search tests are temporarily unavailable."))?;
         let now = Instant::now();
         book.entries.retain(|_, entry| {
             now.duration_since(entry.created) < Duration::from_secs(1800)
@@ -273,7 +273,7 @@ impl EvalJobs {
             return Err(reject(
                 StatusCode::TOO_MANY_REQUESTS,
                 "eval_busy",
-                "Er draait al een zoektest. Probeer het na afloop opnieuw.",
+                "A search test is already running. Try again when it finishes.",
             ));
         }
         if book
@@ -285,7 +285,7 @@ impl EvalJobs {
             return Err(reject(
                 StatusCode::TOO_MANY_REQUESTS,
                 "eval_rate_limit",
-                "Dit netwerk kan maximaal zestig zoektests per uur starten.",
+                "This network can start up to 60 search tests per hour.",
             ));
         }
         if book.visitors.get(&ip).is_some_and(|times| {
@@ -298,7 +298,7 @@ impl EvalJobs {
             let mut failure = reject(
                 StatusCode::TOO_MANY_REQUESTS,
                 "eval_burst_limit",
-                "Je kunt maximaal vijf lokale zoektests per minuut starten. Wacht even en probeer opnieuw.",
+                "You can start up to five local search tests per minute. Wait briefly and try again.",
             );
             failure.retry_after = Some(60);
             return Err(failure);
@@ -313,7 +313,7 @@ impl EvalJobs {
             book.entries.remove(&oldest);
         }
         let mut bytes = [0u8; 16];
-        getrandom::fill(&mut bytes).map_err(|_| error("De zoektest kon niet worden gestart."))?;
+        getrandom::fill(&mut bytes).map_err(|_| error("Could not start the search test."))?;
         let id = bytes
             .iter()
             .map(|byte| format!("{byte:02x}"))
@@ -356,11 +356,11 @@ pub(super) async fn catalog(
             }).collect()).collect();
             json!({"id":fact["id"],"description":fact["description"],"alternatives":alternatives})
         }).collect();
-        json!({"id":entry.id,"case_id":entry.case_id,"title":entry.title,"question":question["question"],"description":"Een vaste vraag op twaalf fictieve activiteiten. Hetzelfde corpus en dezelfde bronverwachtingen voor iedere vergelijking.","question_count":1,"top_k":5,"context_token_limit":1200,"dataset":entry.dataset_id,"dataset_version":questions["dataset_version"],"corpus":{"id":corpus.id(),"sha256":corpus.sha256(),"document_count":12,"section_count":72,"as_of":corpus.as_of()},"expected_goals":goals})
+        json!({"id":entry.id,"case_id":entry.case_id,"title":entry.title,"question":question["question"],"description":"A fixed question about twelve fictional activities, with the same corpus and expected sources in every comparison.","question_count":1,"top_k":5,"context_token_limit":1200,"dataset":entry.dataset_id,"dataset_version":questions["dataset_version"],"corpus":{"id":corpus.id(),"sha256":corpus.sha256(),"document_count":12,"section_count":72,"as_of":corpus.as_of()},"expected_goals":goals})
     }).collect();
-    let models:Vec<_>=ModelChoice::all().iter().map(|model|json!({"id":model.id(),"label":model.spec().label,"repository":model.spec().repository,"dimensions":model.spec().dimensions,"available":true,"cached":model.cached(&jobs.cache)})).collect();
+    let models:Vec<_>=ModelChoice::all().iter().map(|model|json!({"id":model.id(),"label":model.spec().label.replace(" meertalig", " multilingual"),"repository":model.spec().repository,"dimensions":model.spec().dimensions,"available":true,"cached":model.cached(&jobs.cache)})).collect();
     Json(
-        json!({"schema_version":1,"can_run":can_run,"evals":evaluations,"methods":[{"id":"dense","label":"Op betekenis","uses_embeddings":true},{"id":"bm25","label":"Op woorden","uses_embeddings":false},{"id":"hybrid_rrf","label":"Combinatie op volgorde","uses_embeddings":true},{"id":"hybrid_weighted","label":"Gewogen combinatie","uses_embeddings":true}],"embedding_models":models,"default_method":"dense","default_embedding_model":"minilm-multilingual"}),
+        json!({"schema_version":1,"can_run":can_run,"evals":evaluations,"methods":[{"id":"dense","label":"Semantic search","uses_embeddings":true},{"id":"bm25","label":"Keyword search","uses_embeddings":false},{"id":"hybrid_rrf","label":"Rank fusion","uses_embeddings":true},{"id":"hybrid_weighted","label":"Weighted hybrid","uses_embeddings":true}],"embedding_models":models,"default_method":"dense","default_embedding_model":"minilm-multilingual"}),
     )
 }
 pub(super) async fn start(
@@ -401,7 +401,7 @@ pub(super) async fn cancel(
     let book = jobs
         .book
         .lock()
-        .map_err(|_| error("Zoektests zijn tijdelijk niet beschikbaar."))?;
+        .map_err(|_| error("Search tests are temporarily unavailable."))?;
     if let Some(entry) = book.entries.get(&id) {
         let _ = entry.cancel.send(true);
     }
@@ -513,9 +513,9 @@ async fn worker(jobs: Arc<EvalJobs>, id: String, input: Start, mut cancel: watch
             Some((
                 code,
                 if code == "eval_timeout" {
-                    "De zoektest duurde te lang en is gestopt."
+                    "The search test timed out."
                 } else {
-                    "De lokale zoektest kon niet worden afgerond. Probeer opnieuw."
+                    "The local search test could not finish. Try again."
                 },
             )),
         ),

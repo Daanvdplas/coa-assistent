@@ -3,7 +3,7 @@ import {
   executionStatus,
   sourceCoverageText,
   questionStartRequest,
-} from "./benchmark-model.js";
+} from "./benchmark-model.js?v=20261203-english";
 const byId = (id) => document.getElementById(id);
 const state = {
   catalog: null,
@@ -48,13 +48,13 @@ async function request(path, options = {}) {
   try {
     value = await response.json();
   } catch {
-    throw new Error("De server gaf geen leesbaar resultaat.");
+    throw new Error("The server returned an unreadable response.");
   }
   if (!response.ok)
     throw new Error(
       value.error?.message ||
         value.error ||
-        "De benchmark kon niet worden geladen.",
+        "Could not load the benchmark.",
     );
   return value;
 }
@@ -135,13 +135,13 @@ function selection(requireAuthorization = true) {
   const question = selectedQuestion(),
     repeats = Number(byId("benchmark-repeats").value),
     mode = byId("benchmark-mode").value;
-  if (!question) throw new Error("Kies één vraag.");
+  if (!question) throw new Error("Choose a question.");
   if (
     !Number.isInteger(repeats) ||
     repeats < 1 ||
     repeats > (state.catalog.limits?.max_repeats || 3)
   )
-    throw new Error("Kies een geldig aantal herhalingen.");
+    throw new Error("Choose a valid number of repetitions.");
   const selected = {
     dataset: question.dataset,
     case_id: question.case_id,
@@ -162,7 +162,7 @@ function selection(requireAuthorization = true) {
       seconds < 1
     )
       throw new Error(
-        "Modelgebruik vereist toestemming en positieve poging- en tijdlimieten.",
+        "Model use requires approval and positive attempt and time limits.",
       );
     selected.authorization = {
       confirmed: true,
@@ -197,7 +197,7 @@ function dateLabel(run) {
   const date = new Date(run.created_at);
   return (
     (Number.isFinite(date.getTime())
-      ? new Intl.DateTimeFormat("nl-NL", {
+      ? new Intl.DateTimeFormat("en-GB", {
           day: "numeric",
           month: "short",
           hour: "2-digit",
@@ -212,14 +212,14 @@ function dateLabel(run) {
 function historyControls() {
   const select = byId("benchmark-run");
   select.replaceChildren();
-  option(select, "", "Kies uitvoering");
+  option(select, "", "Choose a run");
   const runs = state.runs;
   for (const run of runs) {
     const question = questionForRun(run);
     option(
       select,
       run.id,
-      (question ? question.title || question.question : "Opgeslagen meting") +
+      (question ? question.title || question.question : "Saved run") +
         " · " +
         dateLabel(run),
     );
@@ -231,7 +231,7 @@ async function chooseRun(id) {
   if (!id) return;
   const sequence = ++state.runSequence;
   clearTimeout(state.poll);
-  message("page-status", "Uitvoering laden…");
+  message("page-status", "Loading run…");
   state.selected = null;
   state.repeat = 1;
   try {
@@ -246,7 +246,7 @@ async function chooseRun(id) {
             item.case_id === current?.case_id,
         ) || choices[0];
     if (!question)
-      throw new Error("Deze uitvoering bevat geen inspecteerbare vraag.");
+      throw new Error("This run has no question to inspect.");
     state.run = run;
     state.viewQuestion = question;
     state.historyScoped = choices.length > 1;
@@ -313,7 +313,7 @@ function pollRun() {
     } catch {
       message(
         "run-status",
-        "Status onbekend. Haal de uitvoering opnieuw op.",
+        "Unknown status. Reload the run.",
         true,
       );
       byId("retry-benchmarks").hidden = false;
@@ -334,8 +334,8 @@ function variantLabel(config) {
     value.context_mode === "activity_expand";
   const limit = value.top_k
     ? expanded
-      ? `Eerst ${value.top_k} secties · hele activiteit`
-      : `Maximaal ${value.top_k} secties`
+      ? `First ${value.top_k} sections · expand activity context`
+      : `Up to ${value.top_k} sections`
     : "";
   return [
     name(state.catalog.methods, value.method),
@@ -343,7 +343,7 @@ function variantLabel(config) {
       name(state.catalog.embedding_models, value.embedding_model),
     name(state.catalog.profiles, value.profile),
     limit,
-    value.apply_filters ? "Filters uit de vraag" : "",
+    value.apply_filters ? "Filters from the question" : "",
   ]
     .filter(Boolean)
     .join(" · ");
@@ -376,7 +376,7 @@ function columnsFor(run) {
     );
 }
 function coverageState(row) {
-  if (!row) return active(state.run) ? "Wachtend" : "Niet uitgevoerd";
+  if (!row) return active(state.run) ? "Waiting" : "Not run";
   return sourceCoverageText(row);
 }
 
@@ -393,32 +393,32 @@ function variantSettings(column, row) {
       ?.embedding_model ||
     state.catalog.default_embedding_model;
   return {
-    method: name(state.catalog.methods, value.method) || "Onbekend",
+    method: name(state.catalog.methods, value.method) || "Unknown",
     model: wordSearch
-      ? "Niet gebruikt"
+      ? "Unused"
       : encoder
         ? name(state.catalog.embedding_models, encoder)
         : identity
           ? String(identity).split("@")[0].split("/").at(-1)
-          : "Onbekend",
+          : "Unknown",
     storage: profile.startsWith("sqlite_")
-      ? `SQLite · ${profile.endsWith("_activities") ? "activiteiten" : "secties"}`
+      ? `SQLite · ${profile.endsWith("_activities") ? "activities" : "sections"}`
       : profile.startsWith("documents_")
-        ? `Bestanden · ${profile.endsWith("_activities") ? "activiteiten" : "secties"}`
-        : "Onbekend",
+        ? `Files · ${profile.endsWith("_activities") ? "activities" : "sections"}`
+        : "Unknown",
     searches:
       profile.endsWith("_activities") || profile.endsWith("_sections")
-        ? "Bronsecties"
-        : "Onbekend",
+        ? "Source sections"
+        : "Unknown",
     selection: Number.isInteger(value.top_k)
-      ? `${value.top_k} bronsecties`
+      ? `${value.top_k} source sections`
       : "—",
     expansion:
       value.selection === "activity_expansion" ||
       value.context_mode === "activity_expand"
-        ? "Ja"
-        : "Nee",
-    filters: value.apply_filters ? "Uit de vraag" : "Nee",
+        ? "Yes"
+        : "No",
+    filters: value.apply_filters ? "From the question" : "No",
   };
 }
 function executionFor(row, column) {
@@ -429,24 +429,24 @@ function executionFor(row, column) {
       !["failed", "cancelled", "interrupted", "not_run"].includes(
         column.group.status,
       );
-    return waiting ? "Wachtend" : "Niet uitgevoerd";
+    return waiting ? "Waiting" : "Not run";
   }
   if (["error", "failed_execution"].includes(row.status))
-    return "Uitvoeringsfout";
-  if (["passed", "failed"].includes(row.status)) return "Afgerond";
-  return executionStatus(row.status) || "Onbekend";
+    return "Execution error";
+  if (["passed", "failed"].includes(row.status)) return "Completed";
+  return executionStatus(row.status) || "Unknown";
 }
 function retrievedActivities(row) {
   const actual = row?.actual_retrieval;
-  if (!actual) return "Onbekend";
-  if (actual.applicable === false) return "N.v.t.";
+  if (!actual) return "Unknown";
+  if (actual.applicable === false) return "N/A";
   return Number.isInteger(actual.activities) && actual.activities >= 0
     ? String(actual.activities)
-    : "Onbekend";
+    : "Unknown";
 }
-function measuredMilliseconds(value, unknown = "Onbekend") {
+function measuredMilliseconds(value, unknown = "Unknown") {
   return Number.isFinite(value) && value >= 0
-    ? new Intl.NumberFormat("nl-NL", { maximumFractionDigits: 3 }).format(value)
+    ? new Intl.NumberFormat("en-GB", { maximumFractionDigits: 3 }).format(value)
     : unknown;
 }
 function queryTiming(row, field) {
@@ -456,13 +456,13 @@ function queryTiming(row, field) {
 }
 function evidenceGoals(row) {
   const metrics = row?.metrics;
-  if (!metrics) return "Onbekend";
-  if (metrics.source_quality_applicable === false) return "N.v.t.";
+  if (!metrics) return "Unknown";
+  if (metrics.source_quality_applicable === false) return "N/A";
   return Number.isInteger(metrics.covered_goals) &&
     Number.isInteger(metrics.target_goals) &&
     metrics.target_goals > 0
     ? `${metrics.covered_goals}/${metrics.target_goals}`
-    : "Onbekend";
+    : "Unknown";
 }
 function chooseRepeat(repeat, focus = true) {
   state.repeat = repeat;
@@ -497,24 +497,24 @@ function renderRun() {
   byId("benchmark-results").hidden = false;
   byId("run-question").textContent = question.title || question.question;
   byId("run-context").textContent =
-    (runMode(run) === "assistant" ? "COA-assistent" : "Bronzoeken") +
-    ` · ${columns.length} varianten · ${repeats} herhalingen`;
+    (runMode(run) === "assistant" ? "COA Assistent" : "Source retrieval") +
+    ` · ${columns.length} variants · ${repeats} repetitions`;
   const groupErrors = [
     ...new Set(run.groups.map((group) => group.error).filter(Boolean)),
   ];
   message(
     "run-status",
-    `${executionStatus(run.status)} · ${run.progress.completed} van ${run.progress.total} afgerond${run.error ? " · " + run.error : groupErrors.length ? " · " + groupErrors.join(" · ") : ""}`,
+    `${executionStatus(run.status)} · ${run.progress.completed} of ${run.progress.total} complete${run.error ? " · " + run.error : groupErrors.length ? " · " + groupErrors.join(" · ") : ""}`,
     run.status === "failed",
   );
   byId("stop-benchmark").hidden = !active(run);
   byId("stop-benchmark").disabled = run.status === "cancelling";
   const tabs = el("div", null, "benchmark-repeat-tabs");
   tabs.setAttribute("role", "tablist");
-  tabs.setAttribute("aria-label", "Herhalingen");
+  tabs.setAttribute("aria-label", "Repetitions");
   const panels = [];
   for (let index = 1; index <= repeats; index++) {
-    const tab = button("Herhaling " + index, () => chooseRepeat(index));
+    const tab = button("Run " + index, () => chooseRepeat(index));
     tab.id = `repeat-tab-${run.id}-${index}`;
     tab.setAttribute("role", "tab");
     tab.setAttribute("aria-selected", String(index === repeat));
@@ -545,10 +545,10 @@ function renderRun() {
     panels.push(panel);
   }
   const view = table(
-    ["Eigenschap", ...columns.map((column) => column.label)],
+    ["Metric", ...columns.map((column) => column.label)],
     "benchmark-coverage",
   );
-  view.scroll.setAttribute("aria-label", "Alle varianten naast elkaar");
+  view.scroll.setAttribute("aria-label", "All variants side by side");
   const measuredRows = run.result?.rows || [];
   const attempts = (run.result?.attempt_errors || []).filter(
     (attempt) =>
@@ -576,44 +576,44 @@ function renderRun() {
     variantSettings(column, row),
   );
   const definitions = [
-    ["method", "Zoekmethode", (_, index) => settings[index].method],
-    ["model", "Zoekmodel", (_, index) => settings[index].model],
-    ["storage", "Opslag", (_, index) => settings[index].storage],
-    ["searches", "Zoekt in", (_, index) => settings[index].searches],
+    ["method", "Search method", (_, index) => settings[index].method],
+    ["model", "Embedding model", (_, index) => settings[index].model],
+    ["storage", "Storage", (_, index) => settings[index].storage],
+    ["searches", "Searches", (_, index) => settings[index].searches],
     [
       "selection",
-      "Eerste selectie (max.)",
+      "Initial selection (max.)",
       (_, index) => settings[index].selection,
     ],
     [
       "expansion",
-      "Hele activiteit meeleveren",
+      "Expand activity context",
       (_, index) => settings[index].expansion,
     ],
-    ...(settings.some((value) => value.filters !== "Nee")
+    ...(settings.some((value) => value.filters !== "No")
       ? [["filters", "Filters", (_, index) => settings[index].filters]]
       : []),
     [
       "activities",
-      "Opgehaalde activiteiten",
+      "Activities retrieved",
       (row) => (row ? retrievedActivities(row) : "—"),
     ],
     [
       "sources",
-      "Benodigde bronsecties gevonden",
+      "Required source sections found",
       (row) =>
         row && outcome(row) !== "error" ? sourceCoverageText(row) : "—",
     ],
     [
       "goals",
-      "Bewijsdoelen gevonden",
+      "Evidence goals met",
       (row) => (row && outcome(row) !== "error" ? evidenceGoals(row) : "—"),
     ],
     [
       "timing",
       runMode(run) === "assistant"
-        ? "Gemeten uitvoertijd (ms)"
-        : "Zoektijd incl. query-embedding (ms)",
+        ? "Measured runtime (ms)"
+        : "Search time including query embedding (ms)",
       (row) => {
         if (!row) return "—";
         return measuredMilliseconds(
@@ -630,7 +630,7 @@ function renderRun() {
       ? [
           [
             "preparation",
-            "Indexvoorbereiding (gedeeld, ms)",
+            "Index preparation (shared, ms)",
             (row) =>
               row
                 ? measuredMilliseconds(
@@ -642,7 +642,7 @@ function renderRun() {
       : []),
     [
       "execution",
-      "Uitvoeringstatus",
+      "Run status",
       (row, index) => executionFor(row, columns[index]),
     ],
   ];
@@ -714,7 +714,7 @@ function renderRun() {
               : "unknown";
         action.setAttribute(
           "aria-label",
-          `Herhaling ${repeat} · ${column.label} · ${text} benodigde bronsecties`,
+          `Run ${repeat} · ${column.label} · ${text} required source sections`,
         );
         action.setAttribute("aria-expanded", "false");
         cell.append(action);
@@ -723,7 +723,7 @@ function renderRun() {
             if (state.selected === key && action.isConnected) action.click();
           });
       } else cell.append(el("span", text));
-      if (id === "execution" && text === "Uitvoeringsfout")
+      if (id === "execution" && text === "Execution error")
         cell.className = "benchmark-error";
       tr.append(cell);
     }
@@ -752,7 +752,7 @@ async function start() {
   if (state.busy || byId("start-benchmark").disabled) return;
   state.busy = true;
   byId("start-benchmark").disabled = true;
-  message("plan-status", "Benchmark starten…");
+  message("plan-status", "Starting benchmark…");
   try {
     const selected = selection(),
       plan = await request("questions/plan", {
@@ -764,7 +764,7 @@ async function start() {
         plan.groups
           ?.map((group) => group.block_reason)
           .filter(Boolean)
-          .join(" · ") || "Deze benchmark kan nu niet worden uitgevoerd.",
+          .join(" · ") || "This benchmark is currently unavailable.",
       );
     const action = questionStartRequest(window.sessionStorage, selected);
     const run = await request("questions/start", {
@@ -772,7 +772,7 @@ async function start() {
       body: JSON.stringify(action.payload),
     });
     if (typeof run.id !== "string" || !run.id)
-      throw new Error("De server gaf geen geldige uitvoering terug.");
+      throw new Error("The server did not return a valid run.");
     sessionStorage.removeItem(action.key);
     window.location.assign("/benchmark/?run=" + encodeURIComponent(run.id));
   } catch (error) {
@@ -793,7 +793,7 @@ async function load() {
       !catalog.questions.length ||
       !Array.isArray(history.runs)
     )
-      throw new Error("De evaluatievragen zijn niet beschikbaar.");
+      throw new Error("The evaluation questions are unavailable.");
     state.catalog = catalog;
     state.runs = history.runs;
     populateQuestions();
@@ -830,10 +830,10 @@ function renderEvidence(item, columns, repeat, close) {
     columns.some((column) => column.config.configuration?.mode === "assistant");
   const section = el("section", null, "benchmark-evidence"),
     heading = el("div", null, "benchmark-evidence-heading");
-  const closeButton = button("Sluit broncontrole", close);
+  const closeButton = button("Close source check", close);
   closeButton.dataset.evidenceClose = "";
   heading.append(
-    el("h3", assistant ? "Assistentcontrole" : "Broncontrole"),
+    el("h3", assistant ? "Assistant checks" : "Source checks"),
     closeButton,
   );
   section.append(heading);
@@ -875,7 +875,7 @@ function renderEvidence(item, columns, repeat, close) {
   }
   if (goals.size) {
     const view = table(
-      ["Verwachte bron", ...columns.map((column) => column.label)],
+      ["Expected source", ...columns.map((column) => column.label)],
       "benchmark-evidence-table",
     );
     for (const goal of uniqueGoals.values()) {
@@ -888,7 +888,7 @@ function renderEvidence(item, columns, repeat, close) {
       for (const [index, alternative] of alternatives.entries()) {
         if (alternatives.length > 1)
           expectation.append(
-            el("p", "Optie " + (index + 1), "benchmark-repeat"),
+            el("p", "Option " + (index + 1), "benchmark-repeat"),
           );
         for (const original of alternative) {
           const ref = hydrate(original, records);
@@ -925,21 +925,21 @@ function renderEvidence(item, columns, repeat, close) {
                   : undefined,
           },
           text = !row
-            ? "Niet uitgevoerd"
+            ? "Not run"
             : outcome(row) === "error"
-              ? "Uitvoeringsfout"
+              ? "Execution error"
               : row.required_source_coverage?.applicable === false
-                ? "N.v.t."
+                ? "N/A"
                 : actual?.covered === true
                   ? assistant
-                    ? "Aangeboden"
-                    : "Gevonden"
+                    ? "Provided"
+                    : "Found"
                   : actual?.covered === false
-                    ? "Ontbreekt"
+                    ? "Missing"
                     : goal.source_ref &&
                         row.required_source_coverage?.has_alternatives
-                      ? "Andere geldige optie"
-                      : "Onbekend",
+                      ? "Other valid option"
+                      : "Unknown",
           td = el("td", text);
         td.dataset.outcome = actual?.covered === false ? "failed" : "";
         tr.append(td);
@@ -948,7 +948,7 @@ function renderEvidence(item, columns, repeat, close) {
     }
     if (sourceRefs.length) {
       const tr = el("tr"),
-        label = el("th", "Bewijsdoelen gevonden");
+        label = el("th", "Evidence goals met");
       label.scope = "row";
       tr.append(label);
       for (const { row } of records) {
@@ -985,7 +985,7 @@ function renderEvidence(item, columns, repeat, close) {
   }
   if (additional.size) {
     const view = table([
-      goals.size ? "Overige gevonden bron" : "Gevonden bron",
+      goals.size ? "Other source retrieved" : "Source retrieved",
       ...columns.map((column) => column.label),
     ]);
     for (const [key, ref] of additional) {
@@ -1001,12 +1001,12 @@ function renderEvidence(item, columns, repeat, close) {
           el(
             "td",
             !row
-              ? "Niet uitgevoerd"
+              ? "Not run"
               : foundByColumn.get(column.id).has(key)
                 ? assistant
-                  ? "Aangeboden"
-                  : "Gevonden"
-                : "Niet opgehaald",
+                  ? "Provided"
+                  : "Found"
+                : "Not retrieved",
           ),
         );
       view.body.append(tr);
@@ -1023,7 +1023,7 @@ function renderEvidence(item, columns, repeat, close) {
         detail.append(
           el(
             "p",
-            row.reason || "De uitvoering kon niet worden afgerond.",
+            row.reason || "The run could not finish.",
             "benchmark-error",
           ),
         );
@@ -1039,13 +1039,13 @@ function renderEvidence(item, columns, repeat, close) {
         row?.answer_quality === "deterministic_case_specific_not_human",
     );
     if (records.some(({ row }) => row?.answer_quality === "not_assessed"))
-      section.append(el("p", "Antwoordkwaliteit: niet beoordeeld."));
+      section.append(el("p", "Answer quality: unevaluated."));
     const checkNames = {
-      execution_completed: "Uitvoering afgerond",
-      live_trace: "Volledig uitvoeringsspoor",
-      artifact_integrity: "Geldige resultaatgegevens",
-      canonical_evidence: "Bronnen komen overeen",
-      retrieval_trace: "Zoekacties komen overeen",
+      execution_completed: "Run completed",
+      live_trace: "Complete execution trace",
+      artifact_integrity: "Valid result data",
+      canonical_evidence: "Sources match",
+      retrieval_trace: "Searches match",
     };
     const ids = [
       ...new Set(
@@ -1056,7 +1056,7 @@ function renderEvidence(item, columns, repeat, close) {
     ];
     if (ids.length) {
       const checks = table([
-        rig ? "Vaste antwoordcheck" : "Harde controle",
+        rig ? "Fixed answer check" : "Deterministic check",
         ...columns.map((column) => column.label),
       ]);
       for (const id of ids) {
@@ -1065,7 +1065,7 @@ function renderEvidence(item, columns, repeat, close) {
         for (const { row } of records) {
           const check = row?.assertions?.find((item) => item.reason === id);
           tr.append(
-            el("td", !check ? "Onbekend" : check.pass ? "Geslaagd" : "Mislukt"),
+            el("td", !check ? "Unknown" : check.pass ? "Passed" : "Failed"),
           );
         }
         checks.body.append(tr);
@@ -1079,40 +1079,40 @@ function renderEvidence(item, columns, repeat, close) {
       (item) => item.row?.reason || item.row?.answer || item.row?.calls?.length,
     )
   )
-    section.append(el("p", "Geen broncontrole beschikbaar."));
+    section.append(el("p", "No source check available."));
   const timingRows = assistant
-    ? [["Gemeten uitvoertijd (ms)", (row) => row?.native_elapsed_ms]]
+    ? [["Measured runtime (ms)", (row) => row?.native_elapsed_ms]]
     : [
         [
-          "Rankingstijd (ms)",
+          "Ranking time (ms)",
           (row) =>
             queryTiming(row, "ranking_ms") ??
             row?.retrieval_ms ??
             row?.metrics?.retrieval_ms,
         ],
         [
-          "Query-embedding (ms)",
+          "Query embedding (ms)",
           (row) => queryTiming(row, "query_embedding_ms"),
         ],
         [
-          "Query-embedding uit cache",
+          "Query embedding from cache",
           (row) => queryTiming(row, "query_embedding_cache_hit"),
-          (value) => (value === true ? "Ja" : value === false ? "Nee" : "—"),
+          (value) => (value === true ? "Yes" : value === false ? "No" : "—"),
         ],
         [
-          "Model laden (gedeeld, ms)",
+          "Model loading (shared, ms)",
           (row) => row?.rag_preparation?.model_load_ms,
         ],
         [
-          "Documentembeddings (gedeeld, ms)",
+          "Document embeddings (shared, ms)",
           (row) => row?.rag_preparation?.document_embedding_ms,
         ],
         [
-          "Opslag synchroniseren (gedeeld, ms)",
+          "Storage sync (shared, ms)",
           (row) => row?.rag_preparation?.storage_sync_ms,
         ],
         [
-          "Opslag laden (gedeeld, ms)",
+          "Storage loading (shared, ms)",
           (row) => row?.rag_preparation?.storage_load_ms,
         ],
       ];
@@ -1130,7 +1130,7 @@ function renderEvidence(item, columns, repeat, close) {
       continue;
     let body = section.querySelector("table tbody");
     if (!body) {
-      const times = table(["Meting", ...columns.map((column) => column.label)]);
+      const times = table(["Measurement", ...columns.map((column) => column.label)]);
       body = times.body;
       section.append(times.scroll);
     }
@@ -1199,16 +1199,16 @@ byId("discuss-benchmark").addEventListener("click", async () => {
         ? handoff.command
         : handoff.prompt;
     if (typeof command !== "string" || !handoff.report_path)
-      throw new Error("De overdracht bevat geen lokaal bespreekrapport.");
+      throw new Error("The handoff has no local discussion report.");
     byId("codex-handoff").value = command;
     try {
       await navigator.clipboard.writeText(command);
-      message("handoff-status", "Terminalcommando gekopieerd.");
+      message("handoff-status", "Terminal command copied.");
     } catch {
       byId("handoff-fallback").hidden = false;
       byId("codex-handoff").focus();
       byId("codex-handoff").select();
-      message("handoff-status", "Kopiëren kon niet automatisch.");
+      message("handoff-status", "Could not copy automatically.");
     }
   } catch (error) {
     message("handoff-status", error.message, true);
@@ -1242,7 +1242,7 @@ function refreshPlan() {
         ];
       message(
         "plan-status",
-        `${variants} varianten · ${selected.repeats} herhalingen${blocks.length ? " · " + blocks.join(" · ") : ""}`,
+        `${variants} variants · ${selected.repeats} repetitions${blocks.length ? " · " + blocks.join(" · ") : ""}`,
         !plan.can_start,
       );
       byId("start-benchmark").disabled = !plan.can_start;

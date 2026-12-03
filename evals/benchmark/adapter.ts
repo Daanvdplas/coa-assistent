@@ -42,30 +42,30 @@ const browserCatalog = require("../rag/promptfoo/browser_cases.cjs") as {
 const DEMO = "demo-12-20261118";
 const REGRESSION = "regression-12-20261118";
 const methods = [
-  { id: "dense", label: "Op betekenis" },
-  { id: "bm25", label: "Op woorden" },
-  { id: "hybrid_rrf", label: "Combinatie op volgorde" },
-  { id: "hybrid_weighted", label: "Gewogen combinatie" },
+  { id: "dense", label: "Semantic search" },
+  { id: "bm25", label: "Keyword search" },
+  { id: "hybrid_rrf", label: "Rank fusion" },
+  { id: "hybrid_weighted", label: "Weighted hybrid" },
 ];
 const profiles = [
-  { id: "documents_sections", label: "Bestanden · secties" },
-  { id: "documents_activities", label: "Bestanden · activiteiten" },
-  { id: "sqlite_sections", label: "SQLite · secties" },
-  { id: "sqlite_activities", label: "SQLite · activiteiten" },
+  { id: "documents_sections", label: "Files · sections" },
+  { id: "documents_activities", label: "Files · activities" },
+  { id: "sqlite_sections", label: "SQLite · sections" },
+  { id: "sqlite_activities", label: "SQLite · activities" },
 ];
 const encoders = [
-  { id: "minilm-multilingual", label: "MiniLM meertalig", suites: ["browser"] },
+  { id: "minilm-multilingual", label: "MiniLM multilingual", suites: ["browser"] },
   {
     id: "e5-small-multilingual",
-    label: "E5 Small meertalig",
+    label: "E5 Small multilingual",
     suites: ["browser"],
   },
 ];
 const arms = [
-  { id: "agentic_dense", label: "Gericht verderzoeken" },
-  { id: "full_context", label: "Alle context" },
-  { id: "dense_once", label: "Eenmaal betekenis" },
-  { id: "bm25", label: "Eenmaal woorden" },
+  { id: "agentic_dense", label: "Targeted follow-up search" },
+  { id: "full_context", label: "Full context" },
+  { id: "dense_once", label: "Single semantic search" },
+  { id: "bm25", label: "Single keyword search" },
 ];
 interface Suite {
   id: string;
@@ -86,68 +86,68 @@ const shared = [
 const suites: Suite[] = [
   {
     id: "retrieval",
-    label: "Bronretrieval",
+    label: "Source retrieval",
     family: "retrieval",
     kind: "local",
     datasets: shared,
   },
   {
     id: "quality",
-    label: "Contextkwaliteit",
+    label: "Context quality",
     family: "retrieval",
     kind: "local",
     datasets: ["legacy", "independent-20261103", DEMO, REGRESSION],
   },
   {
     id: "browser",
-    label: "Zoekmethode en embeddingmodel",
+    label: "Search method and embedding model",
     family: "retrieval",
     kind: "local",
     datasets: [DEMO, REGRESSION],
   },
   {
     id: "garden",
-    label: "Tuinregressie",
+    label: "Gardening regression",
     family: "retrieval",
     kind: "local",
     datasets: ["garden"],
   },
   {
     id: "agentic",
-    label: "Gericht verderzoeken",
+    label: "Targeted follow-up search",
     family: "retrieval",
     kind: "model",
     datasets: ["legacy", "independent-20261103", DEMO],
   },
   {
     id: "models",
-    label: "Sol/Luna-vergelijking",
+    label: "Sol/Luna comparison",
     family: "retrieval",
     kind: "model",
     datasets: ["strengthened-10-20261106"],
   },
   {
     id: "compact",
-    label: "Compacte bronoverdracht · replay",
+    label: "Compact source payload · replay",
     family: "transport",
     kind: "local",
     datasets: ["legacy"],
   },
   {
     id: "compact-live",
-    label: "Compacte bronoverdracht · modellen",
+    label: "Compact source payload · models",
     family: "transport",
     kind: "model",
     datasets: ["legacy"],
   },
   {
     id: "assistant",
-    label: "Gehele assistent · Codex",
+    label: "Full assistant · Codex",
     family: "assistant",
     kind: "model",
     datasets: [...shared, "legacy-heldout"],
   },
-  {id:"assistant-rig",label:"COA-assistent · Responses/Rig",family:"assistant",kind:"model",unit:"provider_attempts",datasets:[DEMO,REGRESSION]},
+  {id:"assistant-rig",label:"COA Assistent · Responses/Rig",family:"assistant",kind:"model",unit:"provider_attempts",datasets:[DEMO,REGRESSION]},
 ];
 export interface Authorization {
   confirmed: boolean;
@@ -238,14 +238,14 @@ function runtime() {
   );
 }
 const datasetLabels: Record<string, string> = {
-  legacy: "Oorspronkelijke vragen · vijf documenten",
-  "legacy-heldout": "Oorspronkelijke vergelijkingsvragen · vijf documenten",
-  "independent-20261103": "Onafhankelijke vragen · vijf documenten",
-  "expanded-10-20261105": "Uitgebreid aanbod · tien documenten",
-  "strengthened-10-20261106": "Aangescherpte vragen · tien documenten",
-  [DEMO]: "Huidig aanbod · twaalf documenten",
-  [REGRESSION]: "Alle passende opties · twaalf documenten",
-  garden: "Tuinregressie · vijf documenten",
+  legacy: "Original questions · five documents",
+  "legacy-heldout": "Original comparison questions · five documents",
+  "independent-20261103": "Independent questions · five documents",
+  "expanded-10-20261105": "Expanded activities · ten documents",
+  "strengthened-10-20261106": "Refined questions · ten documents",
+  [DEMO]: "Current activities · twelve documents",
+  [REGRESSION]: "All suitable options · twelve documents",
+  garden: "Gardening regression · five documents",
 };
 export function catalog() {
   const qualitySelectionBytes = readFileSync(join(ROOT, "evals/shared/selections/rag-quality-12-20261120.json"));
@@ -254,7 +254,7 @@ export function catalog() {
     schema_version: 1,
     quality_selection: { id: qualitySelection.id, sha256: digest(qualitySelectionBytes) },
     questions: [DEMO, REGRESSION].flatMap(dataset => inputs(dataset).map(row => ({
-      id: row.case_id, case_id: row.case_id, dataset, question: row.question, title: row.question + (["P01","T02"].includes(row.case_id) ? " · Historische criteria" : ["RAG26-01","RAG26-03"].includes(row.case_id) ? " · Kwaliteitseval" : ""),
+      id: row.case_id, case_id: row.case_id, dataset, question: row.question, title: row.question + (["P01","T02"].includes(row.case_id) ? " · Historical criteria" : ["RAG26-01","RAG26-03"].includes(row.case_id) ? " · Quality eval" : ""),
       corpus_sha256: read(questionPath(dataset)).corpus_sha256,
       supported_modes: ["rag", "assistant"],
     }))),
@@ -272,7 +272,7 @@ export function catalog() {
       suites: suites.filter((s) => s.datasets.includes(id)).map((s) => s.id),
     })),
     suites: suites.map((s) => ({ ...s, embedding_model:["retrieval","quality"].includes(s.id)?"minilm-multilingual":null, unit:s.kind==="model"?(s.unit??"codex_sessions"):"local_executions", available: true, block_reason: null })),
-  methods: [...methods, {id:"keyword_overlap",label:"Woordoverlap · tuinregressie",suites:["garden"]}],
+  methods: [...methods, {id:"keyword_overlap",label:"Keyword overlap · gardening regression",suites:["garden"]}],
     profiles,
     embedding_models: encoders,
     assistant_arms: arms,
@@ -294,13 +294,13 @@ export function catalog() {
   };
 }
 export function questionPlan(input: unknown): Plan {
-  if (!input || typeof input !== "object" || Array.isArray(input)) throw Error("Kies één vraag.");
+  if (!input || typeof input !== "object" || Array.isArray(input)) throw Error("Choose a question.");
   const value = input as Record<string, unknown>;
-  if (Object.keys(value).some(key => !["dataset", "case_id", "repeats", "mode", "authorization"].includes(key))) throw Error("Onbekende vraaginstelling.");
+  if (Object.keys(value).some(key => !["dataset", "case_id", "repeats", "mode", "authorization"].includes(key))) throw Error("Unknown question setting.");
   const dataset = String(value.dataset), caseId = String(value.case_id);
-  if (![DEMO, REGRESSION].includes(dataset) || !inputs(dataset).some(row => row.case_id === caseId)) throw Error("Kies één huidige evaluatievraag.");
+  if (![DEMO, REGRESSION].includes(dataset) || !inputs(dataset).some(row => row.case_id === caseId)) throw Error("Choose a current evaluation question.");
   const mode = value.mode ?? "rag";
-  if (!["rag", "assistant"].includes(String(mode))) throw Error("Onbekende benchmarkmodus.");
+  if (!["rag", "assistant"].includes(String(mode))) throw Error("Unknown benchmark mode.");
   return plan({datasets:[dataset],case_ids:[caseId],suites:mode === "assistant" ? ["assistant-rig"] : ["quality", "browser"],
     profiles: process.env.COA_BENCHMARK_SQLITE === "0" ? ["documents_sections", "documents_activities"] : [],
     repeats:value.repeats ?? 2, ...(mode === "assistant" && value.authorization ? {authorization:value.authorization} : {})});
@@ -318,14 +318,14 @@ function strings(
     new Set(value).size !== value.length ||
     value.length > 300
   )
-    throw Error(`Ongeldige selectie: ${name}.`);
+    throw Error(`Invalid selection: ${name}.`);
   if (allowed && value.some((v) => !allowed.includes(v)))
-    throw Error(`Onbekende keuze: ${name}.`);
+    throw Error(`Unknown choice: ${name}.`);
   return value;
 }
 export function selection(input: unknown): Selection {
   if (!input || typeof input !== "object" || Array.isArray(input))
-    throw Error("Kies een benchmarkselectie.");
+    throw Error("Choose a benchmark selection.");
   const value = input as Record<string, unknown>;
   if (
     Object.keys(value).some(
@@ -344,7 +344,7 @@ export function selection(input: unknown): Selection {
         ].includes(k),
     )
   )
-    throw Error("Onbekende benchmarkinstelling.");
+    throw Error("Unknown benchmark setting.");
   const result: Selection = {
     datasets: strings(value.datasets, "vraagsets", Object.keys(datasetLabels), [
       DEMO,REGRESSION,
@@ -389,14 +389,14 @@ export function selection(input: unknown): Selection {
     result.repeats > 3 ||
     !["pilot", "remaining"].includes(result.model_phase)
   )
-    throw Error("Kies vraagsets en proeven met één tot drie herhalingen.");
+    throw Error("Choose question sets and tests with one to three repetitions.");
   if (
     result.case_ids.some(
       (id) =>
         !result.datasets.some((d) => inputs(d).some((r) => r.case_id === id)),
     )
   )
-    throw Error("Een vraag hoort niet bij de gekozen vraagsets.");
+    throw Error("A question does not belong to the selected question sets.");
   if (value.authorization !== undefined) {
     const a = value.authorization as Authorization;
     if (
@@ -411,7 +411,7 @@ export function selection(input: unknown): Selection {
       a.max_seconds > 14400
     )
       throw Error(
-        "Modelgebruik vereist expliciete toestemming en positieve sessie- en tijdlimieten.",
+        "Model use requires explicit approval and positive session and time limits.",
       );
     result.authorization = {
       confirmed: true,
@@ -461,7 +461,7 @@ function configLabel(c: Record<string, unknown>) {
     c.embedding_model
       ? encoders.find((e) => e.id === c.embedding_model)?.label
       : null,
-    c.top_k ? c.selection === "activity_expansion" ? `Eerst ${c.top_k} secties · activiteitcontext uitbreiden` : `Maximaal ${c.top_k} secties` : null,
+    c.top_k ? c.selection === "activity_expansion" ? `First ${c.top_k} sections · expand activity context` : `Up to ${c.top_k} sections` : null,
     c.apply_filters ? "Filters" : null,
     c.payload_mode,
     c.mode === "codex" ? c.model : null,
@@ -646,7 +646,7 @@ export function plan(input: unknown): Plan {
       let block: string | null = null;
       if (s.kind === "model" && (!sel.authorization || (s.id==="assistant-rig" ? !sel.authorization.max_attempts : !sel.authorization.max_sessions)))
         block =
-          "Modelgebruik vereist expliciete toestemming en een positieve sessie- en tijdlimiet.";
+          "Model use requires explicit approval and positive session and time limits.";
       if (
         s.id === "models" &&
         sel.authorization &&
@@ -654,7 +654,7 @@ export function plan(input: unknown): Plan {
           sel.authorization.max_seconds > 7200)
       )
         block =
-          "De vaste modelproef staat maximaal zestig sessies (60) en 7200 seconden toe.";
+          "The fixed model comparison allows up to 60 sessions and 7,200 seconds.";
       if (
         s.id === "models" &&
         (sel.case_ids.length ||
@@ -663,7 +663,7 @@ export function plan(input: unknown): Plan {
           sel.repeats !== 1)
       )
         block =
-          "De modelproef behoudt haar vaste vier-pilot/56-vervolgprotocol; geen filters of extra herhalingen.";
+          "The fixed model comparison uses 4 pilot and 56 follow-up sessions, with no filters or extra repetitions.";
       if (
         s.id === "models" &&
         sel.model_phase === "remaining" &&
@@ -671,13 +671,13 @@ export function plan(input: unknown): Plan {
           !process.env.COA_BENCHMARK_MODEL_APPROVAL)
       )
         block =
-          "Vervolg vereist het bestaande pilotledger en onafhankelijke pilotgoedkeuring op de server.";
+          "Follow-up sessions require the existing pilot ledger and independent approval on the server.";
       const count = tests.length * (s.id === "models" ? 1 : sel.repeats);
-      if(s.id==="assistant-rig" && sel.authorization?.max_attempts!==undefined && sel.authorization.max_attempts<count*5) block=`Deze selectie kan maximaal ${count*5} providerpogingen gebruiken; kies minder vragen, methoden of herhalingen of geef expliciet die limiet.`;
-      if(s.id==="assistant-rig" && process.env.COA_BENCHMARK_RIG_READY!=="1") block="Stel de huidige Responses-assistent in met een eigen sleutelbestand en een expliciet goedgekeurd pogingbudget.";
+      if(s.id==="assistant-rig" && sel.authorization?.max_attempts!==undefined && sel.authorization.max_attempts<count*5) block=`This selection can use up to ${count*5} provider attempts. Select fewer questions, methods or repetitions, or explicitly approve that limit.`;
+      if(s.id==="assistant-rig" && process.env.COA_BENCHMARK_RIG_READY!=="1") block="Configure the Responses assistant with your key file and an explicitly approved attempt budget.";
       if (s.id === "assistant" && count > 40)
         block =
-          "De bestaande assistentproef laat maximaal veertig generaties toe; kies minder vragen, aanpakken of herhalingen.";
+          "The existing assistant experiment allows up to 40 generations. Select fewer questions, approaches or repetitions.";
       if (
         !block &&
         process.env.COA_BENCHMARK_SQLITE === "0" &&
@@ -686,15 +686,15 @@ export function plan(input: unknown): Plan {
         )
       )
         block =
-          "Bouw de evaluatiebinary met SQLite of kies bestanden als profiel.";
+          "Build the evaluation binary with SQLite or select a file profile.";
       if (!block && !existsSync(runtime()))
-        block = "Bouw eerst de lokale evaluatiebinary.";
+        block = "Build the local evaluation binary first.";
       if (
         !block &&
         !existsSync(join(ROOT, "node_modules/promptfoo/package.json")) &&
         !["assistant","assistant-rig"].includes(s.id)
       )
-        block = "Installeer de evaluatietools met npm ci.";
+        block = "Install the evaluation tools with npm ci.";
       groups.push({
         id: `${sid}:${dataset}`,
         suite: sid,
@@ -714,7 +714,7 @@ export function plan(input: unknown): Plan {
     }
   }
   if (!groups.length)
-    throw Error("Deze combinatie bevat geen ondersteunde proeven.");
+    throw Error("This combination contains no supported tests.");
   const totals = groups.reduce(
     (t, g) => ({
       ...t,
@@ -729,15 +729,15 @@ export function plan(input: unknown): Plan {
   );
   if (totals.executions > 5000)
     throw Error(
-      "De selectie bevat meer dan 5000 uitvoeringen; kies minder combinaties.",
+      "The selection exceeds 5,000 runs. Select fewer combinations.",
     );
   if (sel.authorization?.max_sessions!==undefined && groups.filter(g=>g.kind==="model"&&g.suite!=="assistant-rig").reduce((n,g)=>n+g.execution_count,0) > sel.authorization.max_sessions)
     for (const g of groups.filter((g) => g.kind === "model" && g.suite!=="assistant-rig"))
       g.block_reason =
-        "De modelselectie overschrijdt de toegestane sessielimiet; verklein de selectie of pas de expliciete toestemming aan.";
+        "The model selection exceeds the approved session limit. Reduce the selection or update the explicit approval.";
   if (sel.authorization?.max_attempts !== undefined && totals.provider_attempts > sel.authorization.max_attempts)
     for (const group of groups.filter(group => group.suite === "assistant-rig"))
-      group.block_reason = `Deze volledige selectie kan maximaal ${totals.provider_attempts} providerpogingen gebruiken; de toestemming geldt voor alle vraagsets en herhalingen samen.`;
+      group.block_reason = `The full selection can use up to ${totals.provider_attempts} provider attempts. Approval covers all question sets and repetitions together.`;
   if (
     groups
       .filter((g) => g.suite === "assistant")
@@ -745,7 +745,7 @@ export function plan(input: unknown): Plan {
   )
     for (const g of groups.filter((g) => g.suite === "assistant"))
       g.block_reason =
-        "De gedeelde assistentproef laat in totaal maximaal veertig generaties toe; kies minder vraagsets, vragen, aanpakken of herhalingen.";
+        "The shared assistant experiment allows up to 40 generations in total. Select fewer question sets, questions, approaches or repetitions.";
   totals.blocked = groups
     .filter((g) => g.block_reason)
     .reduce((n, g) => n + g.execution_count, 0);
@@ -873,7 +873,7 @@ function addRows(
 function failedBrowserAttempt(variant: CanonicalCase, part: string) {
   let code = "local_evaluation_failed";
   let message =
-    "De lokale zoektest kon niet worden afgerond; de bronnen zijn niet beoordeeld.";
+    "The local search test could not finish. Source quality is unevaluated.";
   let nativeRunId = "";
   let stage = "local_evaluation";
   try {
@@ -1027,7 +1027,7 @@ async function rag(
           const raw = join(part, group.suite + ".json");
           if (!existsSync(raw) || ![0, 100].includes(code))
             throw Error(
-              "De evaluatie kon niet worden afgerond; lokale details zijn bewaard.",
+              "The evaluation could not finish. Local details are saved.",
             );
           const rawResult = JSON.parse(readFileSync(raw, "utf8"));
           const view = project(rawResult);
@@ -1084,7 +1084,7 @@ async function rag(
 export function loadPreparedBatchRecords(part: string, executionId: string): Record<string,Record<string,any>> {
   const manifest=JSON.parse(readFileSync(checkedFile(join(part,"benchmark-prepared.json"),part,2*1024*1024),"utf8"));
   if(manifest.schema_version!==1||manifest.execution_id!==executionId||!manifest.records)
-    throw Error("De voorbereide brongegevens horen niet bij deze uitvoering.");
+    throw Error("The prepared source data do not belong to this run.");
   return Object.fromEntries(Object.entries(manifest.records).map(([key,value])=>{
     const entry=value as {path:string;sha256:string;run_id:string};
     const bytes=readFileSync(checkedFile(entry.path,part,2*1024*1024));
@@ -1160,7 +1160,7 @@ async function questionBatch(
         repeat,vars:test.vars,...(test.vars.method!=="bm25"?{embedding_model:test.vars.embedding_model??"minilm-multilingual"}:{})}))});
     const code=await executor([process.execPath,join(ROOT,"evals/benchmark/run_local_batch.ts"),"--input",input,"--output-dir",part,"--binary",runtime()],childEnvironment());
     const rawPath=join(part,"benchmark.json");
-    if (![0,100].includes(code)||!existsSync(rawPath)) throw Error("De lokale benchmarkbatch is niet afgerond; opgehaalde bronnen blijven bewaard.");
+    if (![0,100].includes(code)||!existsSync(rawPath)) throw Error("The local benchmark batch did not finish. Retrieved sources are saved.");
     const raw=JSON.parse(readFileSync(rawPath,"utf8"));
     const view=await projectQuestionBatchResults(raw,tests,{execution_id,corpus_sha256:questionSet.corpus_sha256,as_of:questionSet.as_of},loadPreparedBatchRecords(part,execution_id));
     for(const group of groups) addRows(progress,group,view.byGroup.get(group.id)??[],view.sources,repeat);
@@ -1260,8 +1260,8 @@ function assistantRows(records: Record<string, any>[], group: Group) {
             : "failed",
       reason:
         record.execution_status === "completed"
-          ? "Inhoudelijke antwoordkwaliteit is nog niet beoordeeld."
-          : "De assistentuitvoering kon niet worden afgerond.",
+          ? "Answer quality has not been evaluated."
+          : "The assistant run could not finish.",
       assertions: checks.map((c: Record<string, any>) => ({
         pass: c.passed === true,
         score: c.passed ? 1 : 0,
@@ -1404,10 +1404,10 @@ export async function execute(
       for(const state of progress.groups) {
         const failed=progress.result.rows.some(row=>row.group_id===state.id&&row.status==="error");
         state.status=failed?"failed":"completed";
-        if(failed) {state.error="Een of meer lokale varianten konden niet worden afgerond.";progress.error??=state.error;}
+        if(failed) {state.error="One or more local variants could not finish.";progress.error??=state.error;}
       }
     } catch(error) {
-      for(const state of progress.groups) {state.status="failed";state.error="De lokale batch kon niet worden afgerond; opgehaalde bronnen blijven bewaard.";}
+      for(const state of progress.groups) {state.status="failed";state.error="The local batch could not finish. Retrieved sources are saved.";}
       progress.error=progress.groups[0].error;
     }
     checkpoint();
@@ -1423,7 +1423,7 @@ export async function execute(
     if(group.suite==="assistant-rig") continue;
     if (group.kind === "model" && modelsStopped) {
       state.status = "not_run";
-      state.error = "Niet uitgevoerd na een eerdere onzekere modeluitvoering.";
+      state.error = "Skipped after a model run with an uncertain outcome.";
       checkpoint();
       continue;
     }
@@ -1452,7 +1452,7 @@ export async function execute(
     } catch {
       state.status = "failed";
       state.error ??=
-        "Deze proef kon niet worden afgerond; lokale details en afgeronde resultaten zijn bewaard.";
+        "This test could not finish. Local details and completed results are saved.";
       progress.error ??= state.error;
       if (group.kind === "model") modelsStopped = true;
     }

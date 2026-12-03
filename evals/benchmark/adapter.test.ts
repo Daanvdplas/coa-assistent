@@ -106,7 +106,7 @@ test("model sessions need explicit positive authorization", () => {
     methods: ["bm25"],
   });
   assert.equal(p.totals.model, 1);
-  assert.match(p.groups[0].block_reason, /toestemming|limiet/i);
+  assert.match(p.groups[0].block_reason, /approval|limit/i);
   assert.equal(p.can_start, false);
 });
 test("catalog includes all runners and source-bound case selectors", () => {
@@ -261,7 +261,7 @@ test("native assistant forty-session ceiling applies across datasets together", 
     authorization: { confirmed: true, max_sessions: 100, max_seconds: 600 },
   });
   assert.equal(p.totals.model, 46);
-  assert.ok(p.groups.every((g: any) => /veertig/.test(g.block_reason || "")));
+  assert.ok(p.groups.every((g: any) => /40/.test(g.block_reason || "")));
 });
 test("model pilot rejects limits outside its existing sixty-session protocol", () => {
   const p = cli("plan", {
@@ -269,7 +269,7 @@ test("model pilot rejects limits outside its existing sixty-session protocol", (
     suites: ["models"],
     authorization: { confirmed: true, max_sessions: 100, max_seconds: 10000 },
   });
-  assert.match(p.groups[0].block_reason || "", /zestig|60/);
+  assert.match(p.groups[0].block_reason || "", /60/);
 });
 test("runtime errors remain explicit in final orchestration progress", async () => {
   const module = await import("./adapter.ts");
@@ -550,7 +550,7 @@ test("saved native records remain byte-bound and scoped to the current execution
     }));
     writeFileSync(join(dir,"benchmark-prepared.json"),JSON.stringify({schema_version:1,execution_id:context.execution_id,records:entries}));
     assert.equal(Object.keys(loadPreparedBatchRecords(dir,context.execution_id)).length,4);
-    assert.throws(()=>loadPreparedBatchRecords(dir,"stale-execution"),/uitvoering/);
+    assert.throws(()=>loadPreparedBatchRecords(dir,"stale-execution"),/run/);
     writeFileSync(Object.values(entries)[0].path,"{}");
     assert.throws(()=>loadPreparedBatchRecords(dir,context.execution_id),/gewijzigd/);
   }finally{rmSync(dir,{recursive:true,force:true});}
@@ -595,9 +595,9 @@ test("configuration labels explain search-result limits and expansion units",()=
  const p=cli("question-plan",{dataset:"regression-12-20261118",case_id:"IND26-01"});
  const configs=p.groups[0].configurations;
  assert.ok(configs.every((c:any)=>!/(?:^| · )k[36](?: · |$)/.test(c.label)));
- assert.ok(configs.some((c:any)=>c.label.includes("Maximaal 6 secties")));
- assert.ok(configs.some((c:any)=>String(c.configuration.profile).endsWith("_activities")&&c.label.includes("Maximaal 3 secties")));
- assert.ok(configs.some((c:any)=>c.label.includes("Eerst 3 secties · activiteitcontext uitbreiden")));
+ assert.ok(configs.some((c:any)=>c.label.includes("Up to 6 sections")));
+ assert.ok(configs.some((c:any)=>String(c.configuration.profile).endsWith("_activities")&&c.label.includes("Up to 3 sections")));
+ assert.ok(configs.some((c:any)=>c.label.includes("First 3 sections · expand activity context")));
 });
 
 test("question plans retain canonical file-only variants when SQLite is absent",async()=>{
@@ -807,8 +807,8 @@ test("top-k labels consistently describe section limits regardless of storage re
       c.configuration.profile === "documents_activities" &&
       c.configuration.top_k === 3,
   )!;
-  assert.match(activity.label, /Maximaal 3 secties/);
-  assert.doesNotMatch(activity.label, /Maximaal 3 activiteiten/);
+  assert.match(activity.label, /Up to 3 sections/);
+  assert.doesNotMatch(activity.label, /Up to 3 activities/);
 });
 
 test("labels distinguish historic criteria and describe expansion without promising full activity context", async () => {
@@ -817,12 +817,12 @@ test("labels distinguish historic criteria and describe expansion without promis
   assert.ok(
     questions
       .find((q) => q.id === "P01")!
-      .title.includes("Historische criteria"),
+      .title.includes("Historical criteria"),
   );
   assert.ok(
     questions
       .find((q) => q.id === "RAG26-01")!
-      .title.includes("Kwaliteitseval"),
+      .title.includes("Quality eval"),
   );
   const expanded = questionPlan({
     dataset: "demo-12-20261118",
@@ -835,8 +835,8 @@ test("labels distinguish historic criteria and describe expansion without promis
   assert.ok(
     expanded.every(
       (c) =>
-        c.label.includes("activiteitcontext uitbreiden") &&
-        !c.label.includes("hele activiteit"),
+        c.label.includes("expand activity context") &&
+        !c.label.includes("full activity"),
     ),
   );
 });
