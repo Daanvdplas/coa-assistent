@@ -108,6 +108,7 @@ const configurations = [
 ];
 const catalog = {
   schema_version: 1,
+  can_run: true,
   questions,
   methods,
   profiles: [
@@ -127,6 +128,18 @@ const expected = {
   text: 'Dinsdag van 10.00 tot 12.00 uur. <img src=x onerror="window.injected=true">',
 };
 function runFor(input, id = "run-one") {
+  if (input.scope === "all") {
+    const runs = questions.map(({ dataset, case_id }) => runFor({ dataset, case_id, repeats: input.repeats }, id));
+    const total = runs.reduce((count, run) => count + run.progress.total, 0);
+    return {
+      ...runs[0], question: undefined,
+      status: "running",
+      plan: { ...runs[0].plan, scope: "all", questions, totals: { executions: total }, can_start: true },
+      groups: [...new Map(runs.flatMap(run => run.groups).map(group => [group.id, group])).values()],
+      progress: { completed: 0, total },
+      result: { rows: [], sources: {} },
+    };
+  }
   const question = questions.find(
     (item) => item.dataset === input.dataset && item.case_id === input.case_id,
   );
@@ -423,23 +436,20 @@ test("direct benchmark selects one question by title, defaults to two repetition
   const flow = await fixture();
   const { page } = flow;
   try {
+    await page.getByRole("button", { name: "New benchmark", exact: true }).waitFor();
+    assert.deepEqual(flow.mutations, []);
+    assert.equal(await page.locator("#benchmark-planner").isVisible(), false);
+    await page.getByRole("button", { name: "New benchmark", exact: true }).click();
     await page.getByLabel("Question", { exact: true }).waitFor();
     assert.equal(
       await page.getByLabel("Question", { exact: true }).locator("option").count(),
-      18,
+      19,
     );
     assert.equal(
       await page.getByLabel("Repetitions", { exact: true }).inputValue(),
       "2",
     );
     assert.equal(flow.starts.length, 0);
-    assert.deepEqual(flow.mutations, []);
-    assert.equal(
-      await page
-        .getByRole("button", { name: /All (RAG|tests|questions)/ })
-        .count(),
-      0,
-    );
     await page.getByLabel("Question", { exact: true }).selectOption("IND26-01");
     await page
       .getByRole("button", { name: "Start benchmark", exact: true })
@@ -483,58 +493,44 @@ test("polling reveals ungraded native captures and their final result without a 
     assert.equal(flow.starts.length,0);
   }finally{await page.close();}
 });
-test("each Evals question deliberately starts its exact benchmark once before navigating", async () => {
-  const flow = await fixture({ pagePath: "/resultaten/" });
+test("Evals opens saved Benchmarks without submitting work", async () => {
+  const flow = await fixture({ pagePath: "/resultaten/", saved: true });
   const { page } = flow;
   try {
-    await page.locator(".eval-benchmark").first().waitFor();
-    assert.equal(await page.locator(".eval-benchmark").count(), 12);
-    assert.equal(await page.locator(".search-eval-card[open]").count(), 0);
+    await page.locator(".search-eval-card").first().waitFor();
+    assert.equal(await page.locator(".eval-benchmark").count(), 0);
+    await page.getByRole("link", { name: "Benchmark", exact: true }).click();
+    await page.locator(".benchmark-coverage").waitFor();
+    assert.equal(await page.locator("#benchmark-planner").isVisible(), false);
+    assert.deepEqual(flow.mutations, []);
     assert.equal(flow.starts.length, 0);
-    await page.locator("#eval-quality-indoor .eval-benchmark").click();
+  } finally { await page.close(); }
+});
+
+test("Run all displays the batch size and starts one deliberate retrieval run", async () => {
+  const flow = await fixture({ saved: true });
+  const { page } = flow;
+  try {
+    await page.locator(".benchmark-coverage").waitFor();
+    assert.deepEqual(flow.mutations, []);
+    assert.equal(await page.getByRole("button", { name: "Run all benchmarks", exact: true }).count(), 0);
+    await page.getByRole("button", { name: "New benchmark", exact: true }).click();
+    await page.getByLabel("Question", { exact: true }).selectOption({ label: "All questions" });
+    await page.locator("#plan-status").getByText(/18 questions.*180 executions/).waitFor();
+    assert.equal(flow.starts.length, 0);
+    assert.equal(await page.getByLabel("Mode", { exact: true }).isDisabled(), true);
+    await page.getByRole("button", { name: "Start benchmark", exact: true }).click();
     await page.waitForURL("**/benchmark/?run=run-one");
     await page.locator(".benchmark-coverage").waitFor();
     assert.equal(flow.starts.length, 1);
-    assert.equal(flow.starts[0].dataset, dataset);
-    assert.equal(flow.starts[0].case_id, "RAG26-03");
-    assert.equal(flow.starts[0].repeats, 2);
-    assert.equal(flow.starts[0].mode, "rag");
+    assert.deepEqual({ ...flow.starts[0], request_id: "id" }, { scope: "all", repeats: 2, request_id: "id" });
+    assert.equal(await page.locator("#history-question option").count(), 18);
+    await page.locator("#history-question").selectOption("regression-12-20261118:IND26-01");
+    assert.equal(await page.locator("#run-question").textContent(), questions[17].title);
     await page.reload();
     await page.locator(".benchmark-coverage").waitFor();
     assert.equal(flow.starts.length, 1);
-    await page.goBack();
-    assert.equal(flow.starts.length, 1);
-  } finally {
-    await page.close();
-  }
-});
-test("new complete-options Evals card starts its regression corpus with two repetitions and all variants", async () => {
-  const flow = await fixture({ pagePath: "/resultaten/" });
-  try {
-    const card = flow.page.locator("#eval-quality-complete-options");
-    await card.waitFor();
-    assert.equal(
-      await card.locator(".eval-card-title").textContent(),
-      questions[17].question,
-    );
-    await card.locator(".eval-benchmark").click();
-    await flow.page.waitForURL("**/benchmark/?run=run-one");
-    await flow.page.locator(".benchmark-coverage").waitFor();
-    assert.equal(flow.starts.length, 1);
-    assert.equal(flow.starts[0].dataset, "regression-12-20261118");
-    assert.equal(flow.starts[0].case_id, "IND26-01");
-    assert.equal(flow.starts[0].repeats, 2);
-    assert.equal(
-      await flow.page.locator(".benchmark-coverage>thead th").count(),
-      configurations.length + 1,
-    );
-    assert.equal(await flow.page.getByRole("tab").count(), 2);
-    await flow.page.reload();
-    await flow.page.locator(".benchmark-coverage").waitFor();
-    assert.equal(flow.starts.length, 1);
-  } finally {
-    await flow.page.close();
-  }
+  } finally { await page.close(); }
 });
 test("comparison properties are rows and repetitions remain separate accessible tabs", async () => {
   const { page } = await fixture({
@@ -788,6 +784,7 @@ test("a lost start response retries the same request id instead of creating a se
   const flow = await fixture({ uncertain: true });
   const { page } = flow;
   try {
+    await page.getByRole("button", { name: "New benchmark", exact: true }).click();
     await page
       .getByRole("button", { name: "Start benchmark", exact: true })
       .click();
@@ -874,7 +871,7 @@ test("mobile keeps the page bounded while all variant columns can be panned", as
     );
     await close.click();
     await page
-      .getByRole("button", { name: "Edit benchmark", exact: true })
+      .getByRole("button", { name: "New benchmark", exact: true })
       .click();
     await page.getByLabel("Question", { exact: true }).focus();
     await page.keyboard.press("Tab");
@@ -918,4 +915,26 @@ test("stop and terminal handoff retain the selected question and never start ano
   } finally {
     await page.close();
   }
+});
+
+test("the planner hides saved runs and can return to benchmark home while a run updates", async () => {
+  const flow = await fixture({ saved: true, running: true, pagePath: "/benchmark/?run=run-one" });
+  try {
+    await flow.page.locator(".benchmark-coverage").waitFor();
+    await flow.page.getByRole("button", { name: "New benchmark", exact: true }).click();
+    assert.equal(await flow.page.locator("#benchmark-history").isVisible(), false);
+    flow.current.status = "completed";
+    await flow.page.waitForFunction(() =>
+      document.querySelector("#benchmark-run").selectedOptions[0]?.textContent.endsWith("Completed"),
+    );
+    assert.equal(await flow.page.locator("#benchmark-planner").isVisible(), true);
+    assert.equal(await flow.page.locator("#benchmark-results").isVisible(), false);
+    assert.equal(await flow.page.locator("#benchmark-history").isVisible(), false);
+    await flow.page.getByRole("link", { name: "Back to saved runs" }).press("Enter");
+    await flow.page.waitForURL("**/benchmark/");
+    await flow.page.locator("#benchmark-history").waitFor();
+    await flow.page.locator(".benchmark-coverage").waitFor();
+    assert.equal(await flow.page.locator("#benchmark-planner").isVisible(), false);
+    assert.equal(flow.starts.length, 0);
+  } finally { await flow.page.close(); }
 });

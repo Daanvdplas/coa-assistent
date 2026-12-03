@@ -5,6 +5,7 @@ import {
   questionStartRequest,
 } from "./benchmark-model.js?v=20261203-english";
 const byId = (id) => document.getElementById(id);
+const allQuestions = "__all__";
 const state = {
   catalog: null,
   runs: [],
@@ -89,6 +90,8 @@ function questionForRun(run) {
   );
 }
 function runQuestions(run) {
+  if (run.plan?.scope === "all" && Array.isArray(run.plan.questions))
+    return run.plan.questions;
   const values = new Map();
   for (const row of run.result?.rows || []) {
     const key = row.dataset + ":" + row.case_id;
@@ -128,20 +131,26 @@ function selectedQuestion() {
   );
 }
 function modeControls() {
+  const all = byId("benchmark-question").value === allQuestions;
+  const mode = byId("benchmark-mode");
+  if (all) mode.value = "rag";
+  mode.disabled = all;
   byId("model-authorization").hidden =
-    byId("benchmark-mode").value !== "assistant";
+    mode.value !== "assistant";
 }
 function selection(requireAuthorization = true) {
   const question = selectedQuestion(),
     repeats = Number(byId("benchmark-repeats").value),
     mode = byId("benchmark-mode").value;
-  if (!question) throw new Error("Choose a question.");
   if (
     !Number.isInteger(repeats) ||
     repeats < 1 ||
     repeats > (state.catalog.limits?.max_repeats || 3)
   )
     throw new Error("Choose a valid number of repetitions.");
+  if (byId("benchmark-question").value === allQuestions)
+    return { scope: "all", repeats };
+  if (!question) throw new Error("Choose a question.");
   const selected = {
     dataset: question.dataset,
     case_id: question.case_id,
@@ -177,16 +186,25 @@ function populateQuestions() {
   select.replaceChildren();
   for (const question of state.catalog.questions)
     option(select, question.id, question.title || question.question);
+  option(select, allQuestions, "All questions");
   byId("benchmark-repeats").max = state.catalog.limits?.max_repeats || 3;
   byId("benchmark-repeats").value = 2;
   byId("start-benchmark").disabled = false;
   modeControls();
 }
 function showPlanner() {
-  byId("benchmark-planner").hidden = false;
+  const select = byId("benchmark-question");
+  if (!selectedQuestion()) select.selectedIndex = 0;
+  modeControls();
   byId("edit-benchmark").hidden = true;
+  byId("benchmark-home").hidden = false;
+  byId("benchmark-planner").hidden = false;
+  byId("benchmark-history").hidden = true;
   byId("benchmark-results").hidden = true;
-  message("plan-status");
+  byId("start-benchmark").disabled = true;
+  message("page-status");
+  refreshPlan();
+  select.focus();
 }
 function storeRun(run) {
   const index = state.runs.findIndex((item) => item.id === run.id);
@@ -219,13 +237,13 @@ function historyControls() {
     option(
       select,
       run.id,
-      (question ? question.title || question.question : "Saved run") +
+      (run.plan?.scope === "all" ? "All questions" : question?.title || question?.question || "Saved run") +
         " · " +
         dateLabel(run),
     );
   }
   select.value = state.run?.id || "";
-  byId("benchmark-history").hidden = !runs.length;
+  byId("benchmark-history").hidden = !runs.length || !byId("benchmark-planner").hidden;
 }
 async function chooseRun(id) {
   if (!id) return;
@@ -249,9 +267,9 @@ async function chooseRun(id) {
       throw new Error("This run has no question to inspect.");
     state.run = run;
     state.viewQuestion = question;
-    state.historyScoped = choices.length > 1;
+    state.historyScoped = choices.length > 1 && run.plan?.scope !== "all";
     storeRun(run);
-    byId("benchmark-question").value = question.id;
+    byId("benchmark-question").value = run.plan?.scope === "all" ? allQuestions : question.id;
     byId("benchmark-mode").value = runMode(run);
     byId("benchmark-repeats").value = run.plan.selection.repeats;
     modeControls();
@@ -266,7 +284,8 @@ async function chooseRun(id) {
     historyQuestion.value = question.dataset + ":" + question.case_id;
     byId("history-question-field").hidden = choices.length < 2;
     byId("benchmark-planner").hidden = true;
-    byId("edit-benchmark").hidden = false;
+    byId("edit-benchmark").hidden = state.catalog.can_run !== true;
+    byId("benchmark-home").hidden = true;
     message("page-status");
     message("handoff-status");
     byId("handoff-fallback").hidden = true;
@@ -274,14 +293,16 @@ async function chooseRun(id) {
     renderRun();
     pollRun();
   } catch (error) {
+    if (sequence !== state.runSequence) return;
     message("page-status", error.message, true);
-    showPlanner();
+    byId("benchmark-results").hidden = true;
   }
 }
 const fingerprint = (run) =>
   JSON.stringify([
     run?.status,
     run?.progress,
+    run?.result?.case_errors,
     run?.groups?.map((group) => [
       group.id,
       group.status,
@@ -299,18 +320,20 @@ function pollRun() {
   if (!active(state.run)) return;
   state.poll = setTimeout(async () => {
     const id = state.run.id;
+    const sequence = state.runSequence;
     try {
       const run = await request("runs/" + encodeURIComponent(id));
-      if (state.run?.id !== id) return;
+      if (state.run?.id !== id || sequence !== state.runSequence) return;
       const changed = fingerprint(run) !== fingerprint(state.run);
       state.run = run;
       storeRun(run);
       if (changed) {
         historyControls();
-        renderRun();
+        if (byId("benchmark-planner").hidden) renderRun();
       }
       pollRun();
     } catch {
+      if (sequence !== state.runSequence) return;
       message(
         "run-status",
         "Unknown status. Reload the run.",
@@ -502,9 +525,13 @@ function renderRun() {
   const groupErrors = [
     ...new Set(run.groups.map((group) => group.error).filter(Boolean)),
   ];
+  const caseError = run.result?.case_errors?.find(
+    (item) => item.dataset === question.dataset && item.case_id === question.case_id,
+  )?.message;
+  const error = caseError || run.error || groupErrors.join(" · ");
   message(
     "run-status",
-    `${executionStatus(run.status)} · ${run.progress.completed} of ${run.progress.total} complete${run.error ? " · " + run.error : groupErrors.length ? " · " + groupErrors.join(" · ") : ""}`,
+    `${executionStatus(run.status)} · ${run.progress.completed} of ${run.progress.total} complete${error ? " · " + error : ""}`,
     run.status === "failed",
   );
   byId("stop-benchmark").hidden = !active(run);
@@ -798,10 +825,10 @@ async function load() {
     state.runs = history.runs;
     populateQuestions();
     historyControls();
-    message("page-status");
-    const id = new URL(location.href).searchParams.get("run");
+    byId("edit-benchmark").hidden = catalog.can_run !== true;
+    const id = new URL(location.href).searchParams.get("run") || state.runs[0]?.id;
     if (id) await chooseRun(id);
-    else showPlanner();
+    else message("page-status", "No saved benchmarks yet.");
   } catch (error) {
     message("page-status", error.message, true);
     byId("retry-benchmarks").hidden = false;
@@ -1152,10 +1179,8 @@ byId("benchmark-planner").addEventListener("submit", (event) => {
   start();
 });
 byId("benchmark-mode").addEventListener("change", modeControls);
-byId("edit-benchmark").addEventListener("click", () => {
-  showPlanner();
-  byId("benchmark-question").focus();
-});
+byId("benchmark-question").addEventListener("change", modeControls);
+byId("edit-benchmark").addEventListener("click", showPlanner);
 byId("benchmark-run").addEventListener("change", (event) => {
   if (!event.target.value) return;
   history.replaceState(
@@ -1221,6 +1246,7 @@ let planTimer,
   planSequence = 0;
 function refreshPlan() {
   clearTimeout(planTimer);
+  byId("start-benchmark").disabled = true;
   const sequence = ++planSequence;
   planTimer = setTimeout(async () => {
     if (state.busy) return;
@@ -1242,7 +1268,10 @@ function refreshPlan() {
         ];
       message(
         "plan-status",
-        `${variants} variants · ${selected.repeats} repetitions${blocks.length ? " · " + blocks.join(" · ") : ""}`,
+        (selected.scope === "all"
+          ? `${plan.questions.length} questions · ${selected.repeats} repetitions · ${plan.totals.executions} executions`
+          : `${variants} variants · ${selected.repeats} repetitions`) +
+          (blocks.length ? " · " + blocks.join(" · ") : ""),
         !plan.can_start,
       );
       byId("start-benchmark").disabled = !plan.can_start;

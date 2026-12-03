@@ -14,7 +14,6 @@
   let catalog;
   let active = null;
   let sessionId = null;
-  let benchmarkStarting = false;
   const localOnly = 'Run search tests from a local copy.';
   const canRun = () => catalog?.can_run === true;
   const methodFor = id => catalog.methods.find(item => item.id === id);
@@ -39,8 +38,6 @@
       card.model.disabled = Boolean(active) || !usesEmbeddings;
       card.start.disabled = !canRun() || Boolean(active) || (usesEmbeddings && !catalog.embedding_models.some(model => model.available));
       card.stop.disabled = !canRun() || card.cancelling === true;
-      card.benchmark.hidden = !canRun();
-      card.benchmark.disabled = !canRun() || Boolean(active) || benchmarkStarting || !card.evaluation.dataset || !card.evaluation.case_id;
       card.modelLabel.textContent = usesEmbeddings ? 'Embedding model' : 'Embedding model (unused)';
     }
   }
@@ -50,9 +47,7 @@
   const referenceKey=ref=>ref.source_id+':'+(ref.section_id || ref.id);
   function clearPresentation(card) {
     card.results.replaceChildren();
-    for (const view of card.sourceViews.values()) {
-      view.state.textContent='';view.content.classList.remove('eval-source-found');
-    }
+    renderExpectations(card);
     state(card,'');
   }
   function selectionChanged(card) {
@@ -62,37 +57,52 @@
     card.choice=choice;
     controls();
   }
-  function expected(card, evaluation) {
-    const section=node('section',null,'eval-expectations');
-    section.append(node('h3','Expected source passages'));
-    const goals=node('ul',null,'eval-goals');
-    card.sourceViews=new Map();
-    for (const goal of evaluation.expected_goals || []) {
-      const item=node('li');item.dataset.goalId=goal.id;
-      const content=node('div',null,'eval-goal-content');
-      const alternatives=goal.alternatives || [];
-      for (const [index,option] of alternatives.entries()) {
-        if (index) content.append(node('p','or','eval-source-or'));
+  function renderExpectations(card, retrieved = new Map(), goalScore) {
+    const goals = node('ul', null, 'eval-goals');
+    const shown = new Set();
+    for (const goal of card.evaluation.expected_goals || []) {
+      const item = node('li');
+      const content = node('div', null, 'eval-goal-content');
+      const alternatives = goal.alternatives || [];
+      const references = new Set();
+      for (const [index, option] of alternatives.entries()) {
+        if (index) content.append(node('p', 'or', 'eval-source-or'));
         for (const ref of option) {
-          const key=referenceKey(ref);
-          if (card.sourceViews.has(key)) {
-            if (alternatives.length>1) content.append(node('p',sourceLabel(ref),'eval-goal-source'));
-            continue;
+          const key = referenceKey(ref);
+          references.add(key);
+          card.references.set(key, ref);
+          const alreadyShown = shown.has(key);
+          if (alreadyShown && alternatives.length === 1) continue;
+          shown.add(key);
+          const source = node('div', null, 'eval-source');
+          const heading = node('h4', sourceLabel(ref), 'eval-goal-source');
+          const passage = retrieved.get(key);
+          if (passage) {
+            const summary = passage.querySelector('summary');
+            const link = node('a', sourceLabel(ref));
+            link.href = '#' + summary.id;
+            link.addEventListener('click', event => {
+              event.preventDefault();
+              passage.open = true;
+              summary.focus();
+            });
+            heading.replaceChildren(link);
           }
-          const source=node('div',null,'eval-source'),heading=node('h4',sourceLabel(ref),'eval-goal-source'),status=node('span','','eval-source-state');
-          heading.append(status);source.append(heading,node('blockquote',ref.text,'eval-goal-fragment'));content.append(source);
-          card.sourceViews.set(key,{content:source,state:status});
+          source.append(heading);
+          if (!passage && !alreadyShown) source.append(node('blockquote', ref.text, 'eval-goal-fragment'));
+          content.append(source);
         }
       }
-      if(content.children.length){item.append(content);goals.append(item);}
-      const references=new Set();
-      for (const option of alternatives) for (const ref of option) {
-        const key=referenceKey(ref);references.add(key);card.references.set(key,ref);
+      card.goalReferences.set(goal.id, references);
+      if (content.children.length) {
+        item.append(content);
+        goals.append(item);
       }
-      card.goalReferences.set(goal.id,references);
     }
-    section.append(goals);
-    return section;
+    card.expectations.replaceChildren(node('summary', 'Expected source passages'));
+    if (goalScore) card.expectations.append(goalScore);
+    card.expectations.append(goals);
+    card.expectations.hidden = !goals.children.length && !goalScore;
   }
   function renderResult(card, run) {
     if (!run.result || !Array.isArray(run.result.rows) || run.result.rows.length!==1 || !run.result.sources) throw new Error('This run has no verifiable source results.');
@@ -102,7 +112,11 @@
       failed(card,row.reason || 'The local source check could not finish.');
       return;
     }
-    const applicable=row.metrics?.source_quality_applicable===true && row.source_complete!==null;
+    const coverage = row.required_source_coverage;
+    const known = coverage?.unit === 'sections' && Number.isInteger(coverage.found) &&
+      Number.isInteger(coverage.total) && coverage.found >= 0 && coverage.found <= coverage.total;
+    const applicable = known && coverage.applicable !== false && coverage.total > 0 &&
+      row.metrics?.source_quality_applicable === true && typeof row.source_complete === 'boolean';
     const matched=new Set();
     if (applicable) {
       const goals=new Map((row.goals || []).map(goal=>[goal.id,goal]));
@@ -116,38 +130,49 @@
         }
       }
     }
-    const verified=new Set(),seen=new Set();
-    const hits=node('ol',null,'eval-hits');
+    const retrieved = new Map(), seen = new Set();
+    const hits = node('ol', null, 'eval-hits');
     for (const call of row.calls || []) {
       for (const key of call.hits || []) {
-        const source=run.result.sources[key];
+        const source = run.result.sources[key];
         if (!source) throw new Error('A retrieved passage is missing from the result.');
-        const identity=referenceKey(source);
-        if (seen.has(identity))continue;
-        seen.add(identity);
-        const item=node('li');item.dataset.sourceId=source.source_id;item.dataset.sectionId=source.id;
-        const details=node('details');
-        const summary=node('summary');summary.append(node('span',sourceLabel(source),'eval-hit-title'));
-        const expected=card.references.get(referenceKey(source));
-        if (matched.has(referenceKey(source)) && expected && ['source_id','source_title','source_date','heading','text'].every(field=>source[field]===expected[field])) {
-          verified.add(identity);continue;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        const identity = referenceKey(source);
+        const item = node('li');
+        item.dataset.sourceId = source.source_id;
+        item.dataset.sectionId = source.id;
+        const details = node('details');
+        const summary = node('summary');
+        summary.id = card.details.id + '-passage-' + seen.size;
+        summary.append(node('span', sourceLabel(source), 'eval-hit-title'));
+        const expected = card.references.get(identity);
+        if (expected && ['source_id', 'source_title', 'source_date', 'heading', 'text'].every(field => source[field] === expected[field])) {
+          retrieved.set(identity, details);
+          if (matched.has(identity)) {
+            item.classList.add('eval-expected-hit');
+            const marker = node('span', null, 'eval-expected-mark');
+            const check = node('span', '✓');
+            check.setAttribute('aria-hidden', 'true');
+            marker.append(check, ' ', node('span', 'Expected'));
+            summary.append(marker);
+          }
         }
-        details.append(summary,node('blockquote',source.text,'source-text'));
-        item.append(details);hits.append(item);
+        details.append(summary, node('blockquote', source.text, 'source-text'));
+        item.append(details);
+        hits.append(item);
       }
     }
-    for(const [key,view] of card.sourceViews){
-      view.state.textContent=applicable?(verified.has(key)?'Found':'Missing'):'';
-      view.content.classList.toggle('eval-source-found',applicable&&verified.has(key));
-    }
-    if (hits.children.length) card.results.append(node('h3','Other retrieved passages'),hits);
-    else if (!seen.size) card.results.append(node('p','No source passages found.'));
-    const coverage=row.required_source_coverage;
-    const known=coverage?.unit==='sections'&&Number.isInteger(coverage.found)&&Number.isInteger(coverage.total)&&coverage.found>=0&&coverage.found<=coverage.total;
-    const score=node('p',coverage?.applicable===false||coverage?.total===0?'N/A':known?`${coverage.found}/${coverage.total} source sections found`:'Source sections: unknown','eval-score');
-    if(applicable&&known&&(coverage.found!==row.metrics.covered_goals||coverage.total!==row.metrics.target_goals))card.results.append(node('p',`${row.metrics.covered_goals}/${row.metrics.target_goals} evidence goals met`,'eval-goal-score'));
-    score.dataset.status=applicable?(row.source_complete?'complete':'incomplete'):'unassessed';
-    score.setAttribute('role','status');card.results.append(score);
+    const score = node('p', coverage?.applicable === false || coverage?.total === 0 ? 'N/A' :
+      known ? coverage.found + '/' + coverage.total + ' source sections found' : 'Source sections: unknown', 'eval-score');
+    score.setAttribute('role', 'status');
+    card.results.append(score);
+    if (hits.children.length) card.results.append(node('h3', 'Retrieved passages'), hits);
+    else card.results.append(node('p', 'No source passages found.'));
+    const goalScore = applicable && (coverage.found !== row.metrics.covered_goals || coverage.total !== row.metrics.target_goals)
+      ? node('p', row.metrics.covered_goals + '/' + row.metrics.target_goals + ' evidence goals met', 'eval-goal-score')
+      : null;
+    renderExpectations(card, retrieved, goalScore);
   }
   function failed(card, message) {
     clearPresentation(card);
@@ -222,27 +247,48 @@
       card.timer=setTimeout(()=>poll(card,card.runId,card.selection),750);
     }
   }
-  async function benchmark(card) {
-    if (!canRun() || active || benchmarkStarting || !card.evaluation.dataset || !card.evaluation.case_id) return;
-    benchmarkStarting=true;controls();byId('eval-catalog-status').textContent='Starting benchmark…';
-    try {
-      const {questionStartRequest}=await import('/assets/benchmark-model.js');
-      const action=questionStartRequest(window.sessionStorage,{dataset:card.evaluation.dataset,case_id:card.evaluation.case_id,mode:'rag',repeats:2});
-      const run=await request('/api/benchmarks/questions/start',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(action.payload)});
-      if(typeof run.id!=='string'||!run.id)throw new Error('The server did not return a valid benchmark.');
-      sessionStorage.removeItem(action.key);window.location.assign('/benchmark/?run='+encodeURIComponent(run.id));
-    }catch(error){benchmarkStarting=false;controls();byId('eval-catalog-status').textContent=error.message;}
+  function selectorField(label, select, helpName, options, introduction) {
+    const field = node('div');
+    const heading = node('div', null, 'eval-field-heading');
+    const button = node('button', null, 'eval-info');
+    button.type = 'button';
+    button.setAttribute('aria-label', helpName);
+    button.setAttribute('aria-expanded', 'false');
+    const icon = node('span', 'i');
+    icon.setAttribute('aria-hidden', 'true');
+    button.append(icon);
+    const help = node('div', null, 'eval-field-help');
+    help.id = select.id + '-help';
+    help.hidden = true;
+    button.setAttribute('aria-controls', help.id);
+    button.addEventListener('click', () => {
+      help.hidden = !help.hidden;
+      button.setAttribute('aria-expanded', String(!help.hidden));
+    });
+    button.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && !help.hidden) {
+        event.preventDefault();
+        event.stopPropagation();
+        button.click();
+      }
+    });
+    if (introduction) help.append(node('p', introduction));
+    const descriptions = node('dl');
+    for (const [name, description] of options) {
+      descriptions.append(node('dt', name), node('dd', description));
+    }
+    help.append(descriptions);
+    heading.append(label, button);
+    field.append(heading, select, help);
+    return field;
   }
   function makeCard(evaluation) {
     const details = node('details', null, 'search-eval-card'); details.id = 'eval-' + evaluation.id;
     const summary = node('summary'); const title = node('span', evaluation.question, 'eval-card-title'); summary.append(title);
     const body = node('div', null, 'eval-card-body');
     const card = { details, evaluation, goalReferences: new Map(), references: new Map() };
-    card.benchmark=node('button','Benchmark','eval-benchmark');card.benchmark.type='button';card.benchmark.disabled=true;
-    card.benchmark.setAttribute('aria-label','Benchmark: '+evaluation.question);
-    card.benchmark.addEventListener('click',event=>{event.preventDefault();event.stopPropagation();benchmark(card);});
-    summary.append(card.benchmark);
-    body.append(expected(card, evaluation));
+    card.expectations = node('details', null, 'eval-expectations');
+    renderExpectations(card);
     const form = node('div', null, 'eval-controls');
     const methodId = details.id + '-method'; const modelId = details.id + '-embedding';
     card.method = node('select'); card.method.id = methodId;
@@ -254,7 +300,18 @@
     card.model.value = catalog.embedding_models.some(model => model.id === catalog.default_embedding_model && model.available) ? catalog.default_embedding_model : catalog.embedding_models.find(model => model.available)?.id || '';
     const methodLabel = node('label', 'Search method'); methodLabel.htmlFor = methodId;
     card.modelLabel = node('label', 'Embedding model'); card.modelLabel.htmlFor = modelId;
-    const methodField = node('div'); methodField.append(methodLabel, card.method); const modelField = node('div'); modelField.append(card.modelLabel, card.model); form.append(methodField, modelField);
+    form.append(
+      selectorField(methodLabel, card.method, 'About search methods', [
+        ['Keyword search (BM25)', 'Ranks passages using matching words. It uses no embedding model.'],
+        ['Semantic search', 'Ranks passages by how closely their embeddings match the question’s embedding.'],
+        ['Rank fusion', 'Combines the positions of passages in the keyword and semantic rankings.'],
+        ['Weighted hybrid', 'Combines the normalized keyword and semantic scores using configured weights.'],
+      ]),
+      selectorField(card.modelLabel, card.model, 'About embedding models', [
+        ['MiniLM multilingual', 'Uses the same input format for questions and passages.'],
+        ['E5 Small multilingual', 'Marks inputs as questions or passages before encoding.'],
+      ], 'Both models turn text into vectors for semantic matching and run locally in these tests.'),
+    );
     card.choice={method:card.method.value,embedding_model:card.model.value};
     card.method.addEventListener('change',()=>selectionChanged(card));
     card.model.addEventListener('change',()=>selectionChanged(card));
@@ -263,7 +320,7 @@
     const buttons=node('div',null,'eval-run-buttons');buttons.append(card.start,card.stop);
     card.status = node('p', '', 'eval-status'); card.status.setAttribute('role', 'status');
     card.results = node('section', null, 'eval-results'); card.results.setAttribute('aria-label', 'Result for ' + evaluation.question);
-    body.append(form, buttons, card.status, card.results); details.append(summary, body); cards.push(card); return details;
+    body.append(form, buttons, card.status, card.results, card.expectations); details.append(summary, body); cards.push(card); return details;
   }
   async function load() {
     if (catalog) { catalog.can_run = false; controls(); }
@@ -286,6 +343,5 @@
     }
   });
   byId('eval-catalog-retry').addEventListener('click', load);
-  window.addEventListener('pageshow',event=>{if(event.persisted&&benchmarkStarting){benchmarkStarting=false;controls();byId('eval-catalog-status').textContent='';}});
   await load();
 })();

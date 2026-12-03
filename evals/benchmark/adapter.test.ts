@@ -840,3 +840,67 @@ test("labels distinguish historic criteria and describe expansion without promis
     ),
   );
 });
+
+test("Run all plans the current questions with single-question variant counts and no model use", async () => {
+  const { catalog, questionPlan } = await import("./adapter.ts");
+  const questions = catalog().questions;
+  const bulk = questionPlan({ scope: "all", repeats: 2 });
+  const individual = questions.map(({ dataset, case_id }) => questionPlan({ dataset, case_id }));
+  assert.deepEqual(bulk.questions, questions);
+  assert.equal(bulk.scope, "all");
+  assert.equal(bulk.totals.local, individual.reduce((sum, item) => sum + item.totals.local, 0));
+  assert.equal(bulk.totals.provider_attempts, 0);
+  assert.equal(bulk.totals.model_sessions, 0);
+  assert.throws(() => questionPlan({ scope: "all", mode: "assistant", repeats: 2 }));
+});
+
+test("Run all sends one fresh shared native batch per question and repetition", async () => {
+  const { execute, questionPlan } = await import("./adapter.ts");
+  const planned = questionPlan({ scope: "all", repeats: 2 });
+  const dir = mkdtempSync(join(tmpdir(), "coa-all-question-batch-"));
+  const calls: { dataset: string, case_id: string, part: string }[] = [];
+  try {
+    const progress = await execute(planned.selection, dir, planned, async command => {
+      assert.ok(command.some(arg => arg.endsWith("run_local_batch.ts")));
+      const input = JSON.parse(readFileSync(command[command.indexOf("--input") + 1], "utf8"));
+      const part = command[command.indexOf("--output-dir") + 1];
+      const { dataset, case_id } = input.tests[0].vars;
+      assert.ok(input.tests.every(({ vars }: any) => vars.dataset === dataset && vars.case_id === case_id));
+      calls.push({ dataset, case_id, part });
+      const raw = { evalId: input.execution_id, results: { results: input.tests.map((test: any) => ({
+        testCase: test,
+        response: { output: JSON.stringify({ status: "completed", record: { outcome: { hits: [] } } }) },
+        gradingResult: { pass: false, componentResults: [{ pass: false, metadata: { source_metrics: { source_quality_applicable: true, target_goals: 1, covered_goals: 0 } } }] },
+      })) } };
+      bindPreparedFixture(part, input, raw);
+      writeFileSync(join(part, "benchmark.json"), JSON.stringify(raw));
+      return 100;
+    });
+    assert.equal(calls.length, 2 * planned.questions!.length);
+    assert.equal(new Set(calls.map(call => call.part)).size, calls.length);
+    assert.equal(progress.result.rows.length, planned.totals.executions);
+    assert.equal(new Set(progress.result.rows.map(row => row.comparison_key)).size, planned.totals.executions);
+    assert.ok(progress.groups.every(group => group.status === "completed"));
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("Run all preserves the active evidence after a fatal batch error", async () => {
+  const { execute, questionPlan } = await import("./adapter.ts");
+  const planned = questionPlan({ scope: "all", repeats: 1 });
+  const dir = mkdtempSync(join(tmpdir(), "coa-all-failed-batch-"));
+  let calls = 0;
+  try {
+    const progress = await execute(planned.selection, dir, planned, async () => {
+      calls++;
+      return 1;
+    });
+    const first = planned.questions![0];
+    assert.equal(calls, 1);
+    assert.deepEqual(progress.result.case_errors?.map(({ dataset, case_id }) => ({ dataset, case_id })), [
+      { dataset: first.dataset, case_id: first.case_id },
+    ]);
+    assert.equal(JSON.parse(readFileSync(join(dir, "active-native-capture.json"), "utf8")).case_id, first.case_id);
+    assert.ok(progress.groups.filter(group => group.id.endsWith(":" + first.dataset)).every(group => group.status === "failed"));
+    assert.ok(progress.groups.filter(group => !group.id.endsWith(":" + first.dataset)).every(group => group.status === "not_run"));
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
