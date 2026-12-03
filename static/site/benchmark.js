@@ -192,14 +192,17 @@ function populateQuestions() {
   byId("start-benchmark").disabled = false;
   modeControls();
 }
-function showPlanner(all = false) {
+function showPlanner() {
   const select = byId("benchmark-question");
-  if (all) select.value = allQuestions;
-  else if (!selectedQuestion()) select.selectedIndex = 0;
+  if (!selectedQuestion()) select.selectedIndex = 0;
   modeControls();
+  byId("edit-benchmark").hidden = true;
+  byId("benchmark-home").hidden = false;
   byId("benchmark-planner").hidden = false;
+  byId("benchmark-history").hidden = true;
   byId("benchmark-results").hidden = true;
   byId("start-benchmark").disabled = true;
+  message("page-status");
   refreshPlan();
   select.focus();
 }
@@ -240,7 +243,7 @@ function historyControls() {
     );
   }
   select.value = state.run?.id || "";
-  byId("benchmark-history").hidden = !runs.length;
+  byId("benchmark-history").hidden = !runs.length || !byId("benchmark-planner").hidden;
 }
 async function chooseRun(id) {
   if (!id) return;
@@ -281,6 +284,8 @@ async function chooseRun(id) {
     historyQuestion.value = question.dataset + ":" + question.case_id;
     byId("history-question-field").hidden = choices.length < 2;
     byId("benchmark-planner").hidden = true;
+    byId("edit-benchmark").hidden = state.catalog.can_run !== true;
+    byId("benchmark-home").hidden = true;
     message("page-status");
     message("handoff-status");
     byId("handoff-fallback").hidden = true;
@@ -821,7 +826,6 @@ async function load() {
     populateQuestions();
     historyControls();
     byId("edit-benchmark").hidden = catalog.can_run !== true;
-    byId("plan-all-benchmarks").hidden = catalog.can_run !== true;
     const id = new URL(location.href).searchParams.get("run") || state.runs[0]?.id;
     if (id) await chooseRun(id);
     else message("page-status", "No saved benchmarks yet.");
@@ -1176,8 +1180,7 @@ byId("benchmark-planner").addEventListener("submit", (event) => {
 });
 byId("benchmark-mode").addEventListener("change", modeControls);
 byId("benchmark-question").addEventListener("change", modeControls);
-byId("edit-benchmark").addEventListener("click", () => showPlanner());
-byId("plan-all-benchmarks").addEventListener("click", () => showPlanner(true));
+byId("edit-benchmark").addEventListener("click", showPlanner);
 byId("benchmark-run").addEventListener("change", (event) => {
   if (!event.target.value) return;
   history.replaceState(

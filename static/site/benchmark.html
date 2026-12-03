@@ -5,8 +5,8 @@
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>Benchmark · COA Assistent</title>
     <link rel="stylesheet" href="/assets/site.css?v=20261119" />
-    <link rel="stylesheet" href="/assets/benchmark.css?v=20261119" />
-    <script type="module" src="/assets/benchmark.js?v=20261203-history"></script>
+    <link rel="stylesheet" href="/assets/benchmark.css?v=20261203-saved-runs" />
+    <script type="module" src="/assets/benchmark.js?v=20261203-saved-runs"></script>
   </head>
   <body>
     <nav class="site-nav eval-nav" aria-label="Evaluations">
@@ -25,10 +25,8 @@
     <main class="site-main benchmark-main">
       <header class="benchmark-heading">
         <h1>Benchmark</h1>
-        <div class="benchmark-run-actions">
-          <button id="edit-benchmark" type="button" hidden>New benchmark</button>
-          <button id="plan-all-benchmarks" type="button" hidden>Run all benchmarks</button>
-        </div>
+        <button id="edit-benchmark" type="button" hidden>New benchmark</button>
+        <a id="benchmark-home" href="/benchmark/" hidden>Back to saved runs</a>
       </header>
       <p id="page-status" role="status">Loading questions…</p>
       <button id="retry-benchmarks" type="button" hidden>Reload</button>

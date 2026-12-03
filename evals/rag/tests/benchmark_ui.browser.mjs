@@ -513,7 +513,9 @@ test("Run all displays the batch size and starts one deliberate retrieval run", 
   try {
     await page.locator(".benchmark-coverage").waitFor();
     assert.deepEqual(flow.mutations, []);
-    await page.getByRole("button", { name: "Run all benchmarks", exact: true }).click();
+    assert.equal(await page.getByRole("button", { name: "Run all benchmarks", exact: true }).count(), 0);
+    await page.getByRole("button", { name: "New benchmark", exact: true }).click();
+    await page.getByLabel("Question", { exact: true }).selectOption({ label: "All questions" });
     await page.locator("#plan-status").getByText(/18 questions.*180 executions/).waitFor();
     assert.equal(flow.starts.length, 0);
     assert.equal(await page.getByLabel("Mode", { exact: true }).isDisabled(), true);
@@ -915,15 +917,24 @@ test("stop and terminal handoff retain the selected question and never start ano
   }
 });
 
-test("a running benchmark can update without interrupting the new-run planner", async () => {
+test("the planner hides saved runs and can return to benchmark home while a run updates", async () => {
   const flow = await fixture({ saved: true, running: true, pagePath: "/benchmark/?run=run-one" });
   try {
     await flow.page.locator(".benchmark-coverage").waitFor();
     await flow.page.getByRole("button", { name: "New benchmark", exact: true }).click();
-    flow.current.progress.completed -= 1;
-    await flow.page.waitForTimeout(1400);
+    assert.equal(await flow.page.locator("#benchmark-history").isVisible(), false);
+    flow.current.status = "completed";
+    await flow.page.waitForFunction(() =>
+      document.querySelector("#benchmark-run").selectedOptions[0]?.textContent.endsWith("Completed"),
+    );
     assert.equal(await flow.page.locator("#benchmark-planner").isVisible(), true);
     assert.equal(await flow.page.locator("#benchmark-results").isVisible(), false);
+    assert.equal(await flow.page.locator("#benchmark-history").isVisible(), false);
+    await flow.page.getByRole("link", { name: "Back to saved runs" }).press("Enter");
+    await flow.page.waitForURL("**/benchmark/");
+    await flow.page.locator("#benchmark-history").waitFor();
+    await flow.page.locator(".benchmark-coverage").waitFor();
+    assert.equal(await flow.page.locator("#benchmark-planner").isVisible(), false);
     assert.equal(flow.starts.length, 0);
   } finally { await flow.page.close(); }
 });
