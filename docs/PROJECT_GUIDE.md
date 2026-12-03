@@ -36,11 +36,17 @@ S5  Costs and materials
 S6  Availability
 ```
 
-When we build the app, Rust copies the text of the twelve files into the app itself. To change the text in the hosted demo, we edit the file, rebuild and deploy the app. [Included activity files](../src/corpus.rs#L51)
+When we build the app, Rust copies the text of the twelve files into the app itself. To change the text in the hosted demo, we edit the file, rebuild and deploy the app.
 
-### Search index
+### Database
 
-When the app starts, it builds a search index in memory. Each numbered section becomes one passage that the search tool can return on its own. The app keeps the original text and source details so it can show where an answer came from. It also makes an *embedding* for each passage. This is a list of 384 numbers made from the activity title, section heading and text. Comparing those numbers helps the tool find text with similar meaning. [Reading activity files](../src/source.rs#L11) · [Building the search index](../src/lib.rs#L139)
+When the app starts, it reads the activity text it already contains and splits it into searchable passages, one for each numbered section.
+
+For each passage, an embedding model converts the activity title, section heading and text into a list of 384 numbers called an *embedding*. These numbers represent the meaning of the text.
+
+The search tool uses the same model to create an embedding for the search query it gets from the language model. It compares this embedding with those of the stored passages to find relevant information, even when different words are used.
+
+The app stores the passages, embeddings and source details in memory. Together, they form the search index. The original text and source details allow the assistant to provide answers and show where the information came from.
 
 Here is the park maintenance schedule and its matching embedding, shown together with the numbers abbreviated.
 
@@ -56,15 +62,15 @@ Embedding:   […] (384 numbers)
 
 ## Request Handling
 
-Imagine asking COA Assistent, “What activities are outside and on Wednesday or Friday?” The browser sends your question to the app, which passes it to OpenAI Sol. [Browser submission](../static/site/demo.js#L265) · [Model setup](../src/responses/rig_runtime.rs#L253)
+Imagine asking COA Assistent, “What activities are outside and on Wednesday or Friday?” The browser sends your question to the app, which passes it to OpenAI Sol.
 
-The app gives the model one tool, `search_document`, and requires it to use the tool first. It tells the model to start by searching your original question, use the passages it gets back and say when it cannot find an answer to part of the question. [Model instructions](../src/codex.rs#L1229) · [First-search rule](../src/responses/rig_runtime.rs#L191)
+The app gives the model one tool, `search_document`, and requires it to use the tool first. It tells the model to start by searching your original question, use the passages it gets back and say when it cannot find an answer to part of the question.
 
 ## Retrieval
 
 ### 1. The model asks the app to search
 
-The model sends the tool the text to look for, how many passages to start with and a short label the website can show, such as “Find outdoor activities on Wednesday or Friday.” The app runs the search on its own server. [Search tool](../src/responses/rig_runtime.rs#L158) · [Local search](../src/web.rs#L578)
+The model sends the tool the text to look for and how many passages to start with.
 
 ### 2. Guided search picks what to send back
 
@@ -76,11 +82,9 @@ The model sends the tool the text to look for, how many passages to start with a
 | **Add related passages** | If a passage ranks highly, the tool can also include other sections from that activity. For example, it can send the schedule alongside the description. |
 | **Select evidence for clear requirements** | If the model tries a search like “Which outdoor activities are on Wednesday or Friday?”, the tool can recognise that wording and check the day and setting against each activity. For park maintenance, it can pick the schedule that shows Friday and the location section that says the work is outside. The tool keeps passages whole and limits how much text it sends. |
 
-[Guided search settings](../src/lib.rs#L281) · [Scoring and expansion](../src/retrieval/engine.rs#L183) · [Checking requirements](../src/retrieval/intake.rs#L1069) · [Selecting evidence](../src/retrieval/intake.rs#L1494)
-
 ### 3. The model decides whether to search again
 
-The model sees the question and the passages gathered so far. The app tells it to make a focused search for details it still needs. For example, if it finds that park maintenance is outdoors and lacks the day, it could search for “Park maintenance schedule.” The model can also choose to answer. The app allows up to four searches, then turns the tool off. [What the tool returns](../src/lib.rs#L311) · [Model instructions](../src/codex.rs#L1229) · [Search limit](../src/responses/rig_runtime.rs#L180)
+The model sees the question and the passages gathered so far. The app tells it to make a focused search for details it still needs. For example, if it finds that park maintenance is outdoors and lacks the day, it could search for “Park maintenance schedule.” The model can also choose to answer. The app allows up to four searches, then turns the tool off.
 
 ## Answers
 
@@ -90,15 +94,15 @@ The app asks the model to return three things when it finishes searching.
 - **Sources.** For each citation, give the activity's source ID, date and section ID, with a quote copied exactly. In the example, the schedule supports “Fridays from 10:00 to 12:00” and a separate passage supports “outdoors.”
 - **Unknown details.** List any part of the question the passages could not answer. If the evidence misses Wednesday, the model should say it could not confirm any Wednesday options. It should only claim a complete list when it has evidence for one.
 
-[Model instructions](../src/codex.rs#L1229) · [Reply format](../src/codex.rs#L663) · [Park maintenance source](../fixtures/expanded-10-20261105/activity-007.md#s2--wanneer)
+[Park maintenance source](../fixtures/expanded-10-20261105/activity-007.md#s2--wanneer)
 
-The app checks that each citation points to a passage from the search and that the quote appears in that passage. You can read the quote to judge whether it supports the answer. The website then shows the answer, its sources and the searches that ran. If the answer fails the checks, the website shows an error. [Citation check](../src/codex.rs#L634) · [Displaying the result](../static/site/demo.js#L137)
+The app checks that each citation points to a passage from the search and that the quote appears in that passage. You can read the quote to judge whether it supports the answer. The website then shows the answer, its sources and the searches that ran. If the answer fails the checks, the website shows an error.
 
 ## Evals
 
 **Retrieval evals** ask whether search found the passages needed to answer a fixed question. The benchmark compares search configurations and shows which required passages each found or missed. The comparison uses passages that were actually retrieved. [Evaluation index](../evals/README.md) · [Benchmark](../evals/benchmark/README.md)
 
-**Answer evals** check how the assistant uses that evidence. The project tests the website's answer flow and runs separate Codex experiments. For a fixed two-activity question, one regression test keeps the citations intact while changing the day, changing the time, or removing an activity. The test checks that the case's scorer rejects those changes. Saved scores and AI judgments are recorded separately from human ratings. [Regression test](../src/web/benchmark_rig.rs#L706) · [Complete-assistant evals](../evals/coa-assistent/README.md)
+**Answer evals** check how the assistant uses that evidence. The project tests the website's answer flow and runs separate Codex experiments. For a fixed two-activity question, one regression test keeps the citations intact while changing the day, changing the time, or removing an activity. The test checks that the case's scorer rejects those changes. Saved scores and AI judgments are recorded separately from human ratings. [Complete-assistant evals](../evals/coa-assistent/README.md)
 
 ## Operations
 
