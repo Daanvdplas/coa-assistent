@@ -31,7 +31,7 @@ fn storage_error() -> ApiError {
     failure(
         StatusCode::SERVICE_UNAVAILABLE,
         "benchmark_storage",
-        "Benchmarkopslag is niet beschikbaar. Controleer de lokale opslag en herstart.",
+        "Benchmark storage is unavailable. Check local storage and restart.",
     )
 }
 fn now() -> u64 {
@@ -57,7 +57,7 @@ fn request_id(input: &mut Value) -> Result<Option<String>, ApiError> {
         return Err(failure(
             StatusCode::BAD_REQUEST,
             "benchmark_request_id",
-            "Deze startopdracht heeft geen geldige identificatie.",
+            "This start request has an invalid ID.",
         ));
     };
     Ok(Some(id.into()))
@@ -75,7 +75,7 @@ fn previous_request(
         return Err(failure(
             StatusCode::CONFLICT,
             "benchmark_request_changed",
-            "Deze startopdracht hoort al bij een andere selectie. Start een nieuwe benchmark.",
+            "This request already belongs to a different selection. Start a new benchmark.",
         ));
     }
     Ok(Some(run.clone()))
@@ -231,7 +231,7 @@ impl Benchmarks {
                 finish_snapshot(
                     &mut value,
                     "interrupted",
-                    Some("De server is herstart. Deze uitvoering wordt niet automatisch hervat."),
+                    Some("The server restarted. Start a new run to continue."),
                 );
                 persist(&self.directory, &value)?;
             }
@@ -256,7 +256,7 @@ impl Benchmarks {
             return Err(failure(
                 StatusCode::FORBIDDEN,
                 "benchmark_host",
-                "Open de benchmark rechtstreeks op deze computer.",
+                "Open Benchmark directly on this computer.",
             ));
         }
         Ok(())
@@ -272,7 +272,7 @@ impl Benchmarks {
             failure(
                 StatusCode::NOT_FOUND,
                 "benchmark_not_found",
-                "Deze benchmark bestaat niet.",
+                "This benchmark does not exist.",
             )
         })?;
         super::benchmark_attempts::enrich(&self.directory, &mut value);
@@ -286,7 +286,7 @@ impl Benchmarks {
             failure(
                 StatusCode::NOT_FOUND,
                 "benchmark_not_found",
-                "Deze benchmark bestaat niet.",
+                "This benchmark does not exist.",
             )
         })?;
         let mut snapshot = old.clone();
@@ -382,19 +382,33 @@ impl Benchmarks {
         if let Some(path) = input_path {
             let _ = std::fs::remove_file(path);
         }
-        let output=result.map_err(|_|failure(StatusCode::REQUEST_TIMEOUT,"benchmark_plan_timeout","De benchmark kon niet op tijd worden gepland."))?.map_err(|_|failure(StatusCode::SERVICE_UNAVAILABLE,"benchmark_runtime","Installeer Node.js en de evaluatieafhankelijkheden om benchmarks te gebruiken."))?;
+        let output = result
+            .map_err(|_| {
+                failure(
+                    StatusCode::REQUEST_TIMEOUT,
+                    "benchmark_plan_timeout",
+                    "Benchmark planning timed out.",
+                )
+            })?
+            .map_err(|_| {
+                failure(
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    "benchmark_runtime",
+                    "Install Node.js and the evaluation dependencies to run benchmarks.",
+                )
+            })?;
         if !output.status.success() || output.stdout.len() > 8 * 1024 * 1024 {
             return Err(failure(
                 StatusCode::BAD_REQUEST,
                 "benchmark_selection",
-                "De selectie kon niet worden gepland. Controleer vraagsets, mogelijkheden en limieten.",
+                "Could not plan this selection. Check the question sets, available methods and limits.",
             ));
         }
         serde_json::from_slice(&output.stdout).map_err(|_| {
             failure(
                 StatusCode::SERVICE_UNAVAILABLE,
                 "benchmark_format",
-                "De benchmarkplanner gaf geen leesbaar resultaat.",
+                "The benchmark planner returned an unreadable response.",
             )
         })
     }
@@ -465,7 +479,7 @@ pub(super) async fn question_start(
         failure(
             StatusCode::BAD_REQUEST,
             "benchmark_request_id",
-            "Start deze benchmark met een nieuwe startopdracht.",
+            "Start this benchmark with a new request.",
         )
     })?;
     if let Some(existing) = previous_request(&*jobs.locked()?, Some(&request), &input)? {
@@ -532,7 +546,7 @@ pub(super) async fn start(
         return Err(failure(
             StatusCode::SERVICE_UNAVAILABLE,
             "benchmark_stopping",
-            "De lokale server wordt gestopt.",
+            "The local server is shutting down.",
         ));
     }
     let plan = jobs.adapter("plan", Some(&input)).await?;
@@ -548,7 +562,7 @@ async fn start_planned(
         return Err(failure(
             StatusCode::CONFLICT,
             "benchmark_blocked",
-            "Geen geselecteerde proef kan worden uitgevoerd. Bekijk de blokkades in het runplan.",
+            "The selected tests are blocked. Check the reasons in the run plan.",
         ));
     }
     let id = identifier()?;
@@ -562,7 +576,7 @@ async fn start_planned(
             return Err(failure(
                 StatusCode::SERVICE_UNAVAILABLE,
                 "benchmark_stopping",
-                "De lokale server wordt gestopt.",
+                "The local server is shutting down.",
             ));
         }
         if book
@@ -575,7 +589,7 @@ async fn start_planned(
             return Err(failure(
                 StatusCode::TOO_MANY_REQUESTS,
                 "benchmark_queue",
-                "De wachtrij bevat al drie benchmarks. Wacht tot een uitvoering klaar is.",
+                "The queue already contains three benchmarks. Wait for a run to finish.",
             ));
         }
         let groups: Vec<_> = plan["groups"]
@@ -615,7 +629,7 @@ pub(super) async fn cancel(
         failure(
             StatusCode::NOT_FOUND,
             "benchmark_not_found",
-            "Deze benchmark bestaat niet.",
+            "This benchmark does not exist.",
         )
     })?;
     if !active(&snapshot["status"]) {
@@ -746,7 +760,7 @@ fn finish_snapshot(snapshot: &mut Value, status: &str, error: Option<&str>) {
         });
     let status = if incomplete { "failed" } else { status };
     let error = error.or(if incomplete {
-        Some("Niet alle proeven konden worden uitgevoerd. Afgeronde resultaten blijven bewaard.")
+        Some("Some tests could not run. Completed results are saved.")
     } else {
         None
     });
@@ -828,7 +842,7 @@ async fn execute(
         failure(
             StatusCode::SERVICE_UNAVAILABLE,
             "benchmark_runtime",
-            "De benchmarkrunner kon niet worden gestart.",
+            "Could not start the benchmark runner.",
         )
     })?;
     let pid = child.id().ok_or_else(storage_error)?;
@@ -839,11 +853,11 @@ async fn execute(
         tokio::select! {
             result=child.wait()=>{break result.map_err(|_|storage_error())?;},
             _=cancel.changed()=>{super::eval_jobs::stop(&mut child,pid).await;return Ok("cancelled");},
-            _=&mut timeout=>{super::eval_jobs::stop(&mut child,pid).await;return Err(failure(StatusCode::REQUEST_TIMEOUT,"benchmark_timeout","De benchmark is gestopt na het maximale uitvoeringsvenster."));},
+            _=&mut timeout=>{super::eval_jobs::stop(&mut child,pid).await;return Err(failure(StatusCode::REQUEST_TIMEOUT,"benchmark_timeout","The benchmark reached its time limit."));},
             _=ticks.tick()=>{
                 if ["stdout.log","stderr.log"].iter().any(|name|std::fs::metadata(directory.join(name)).is_ok_and(|metadata|metadata.len()>MAX_LOG)) {
                     super::eval_jobs::stop(&mut child,pid).await;
-                    return Err(failure(StatusCode::SERVICE_UNAVAILABLE,"benchmark_output_limit","De benchmark is gestopt omdat de lokale uitvoerlimiet is bereikt."));
+                    return Err(failure(StatusCode::SERVICE_UNAVAILABLE,"benchmark_output_limit","The benchmark reached its local output limit."));
                 }
                 if jobs.update(id,|value|merge_progress(value,&directory.join("progress.json"))).is_err() {
                     super::eval_jobs::stop(&mut child,pid).await;
@@ -859,7 +873,7 @@ async fn execute(
         return Err(failure(
             StatusCode::SERVICE_UNAVAILABLE,
             "benchmark_execution",
-            "De benchmark kon niet volledig worden uitgevoerd. Afgeronde resultaten blijven bewaard.",
+            "The benchmark did not finish. Completed results are saved.",
         ));
     }
     execute_rig_groups(jobs, id, cancel, started, seconds).await
@@ -938,7 +952,7 @@ async fn execute_rig_groups(
             return Err(failure(
                 StatusCode::SERVICE_UNAVAILABLE,
                 "benchmark_model_stopped",
-                "Volgende modelproeven zijn niet uitgevoerd na een eerdere uitvoeringsfout.",
+                "Remaining model tests were skipped after an earlier execution error.",
             ));
         }
         let remaining = seconds.saturating_sub(started.elapsed().as_secs());
@@ -946,7 +960,7 @@ async fn execute_rig_groups(
             return Err(failure(
                 StatusCode::REQUEST_TIMEOUT,
                 "benchmark_timeout",
-                "Het toegestane uitvoeringsvenster is verstreken.",
+                "The approved time limit expired.",
             ));
         }
         let mut selection = snapshot["plan"]["selection"].clone();
@@ -976,7 +990,7 @@ async fn execute_rig_groups(
             loop {
                 tokio::select! {
                     result=&mut future=>break result,
-                    _=&mut deadline=>break Err("Het toegestane uitvoeringsvenster is verstreken.".into()),
+                    _=&mut deadline=>break Err("The approved time limit expired.".into()),
                     _=ticks.tick()=>{
                         if let Ok(partial)=read_json(&output.join("rig-progress.json")) {
                             merge_rig(&mut progress,group,&partial,"running",None);
@@ -1006,9 +1020,7 @@ async fn execute_rig_groups(
             &partial,
             status,
             if failed {
-                Some(
-                    "De actuele assistentproef kon niet worden afgerond. Afgeronde resultaten blijven bewaard.",
-                )
+                Some("The assistant test did not finish. Completed results are saved.")
             } else {
                 None
             },
@@ -1022,7 +1034,7 @@ async fn execute_rig_groups(
             return Err(failure(
                 StatusCode::SERVICE_UNAVAILABLE,
                 "benchmark_rig_execution",
-                "De actuele assistentproef kon niet worden afgerond. Afgeronde resultaten blijven bewaard.",
+                "The assistant test did not finish. Completed results are saved.",
             ));
         }
     }
@@ -1156,7 +1168,7 @@ fn compare_selected(
             current_identity[key] != baseline_identity[key] || !current_identity[key].is_object()
         })
     {
-        return json!({"compatible":false,"reason":"Deze uitvoeringen hebben geen gedeelde proeven met dezelfde vragen, bronnen, criteria en beoordelaarversie.","run_id":run["id"],"baseline_id":baseline["id"],"pairs":[],"sources":{},"coverage":{"shared_cases":0}});
+        return json!({"compatible":false,"reason":"These runs share no tests with matching questions, sources, criteria and evaluator versions.","run_id":run["id"],"baseline_id":baseline["id"],"pairs":[],"sources":{},"coverage":{"shared_cases":0}});
     }
     let select = |value: &Value, selected: Option<&str>| {
         value["result"]["rows"]
@@ -1292,7 +1304,7 @@ pub(super) async fn discussion(
         failure(
             StatusCode::SERVICE_UNAVAILABLE,
             "benchmark_report",
-            "Het lokale discussierapport kon niet worden opgeslagen.",
+            "Could not save the local discussion report.",
         )
     })?;
     Ok(Json(value))

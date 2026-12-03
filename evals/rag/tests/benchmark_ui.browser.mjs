@@ -62,24 +62,24 @@ const questions = Array.from({ length: 18 }, (_, i) => ({
   supported_modes: ["rag", "assistant"],
 }));
 const methods = [
-  { id: "bm25", label: "Op woorden" },
-  { id: "dense", label: "Op betekenis" },
-  { id: "hybrid_rrf", label: "Combinatie op volgorde" },
+  { id: "bm25", label: "Keyword search" },
+  { id: "dense", label: "Semantic search" },
+  { id: "hybrid_rrf", label: "Rank fusion" },
 ];
 const configurations = [
   {
     id: "bm25-3",
-    label: "Op woorden · k3",
+    label: "Keyword search · k3",
     configuration: { method: "bm25", profile: "documents_sections", top_k: 3 },
   },
   {
     id: "dense-3",
-    label: "Op betekenis · k3",
+    label: "Semantic search · k3",
     configuration: { method: "dense", profile: "documents_sections", top_k: 3 },
   },
   {
     id: "hybrid-6",
-    label: "Combinatie · k6",
+    label: "Rank fusion · k6",
     configuration: {
       method: "hybrid_rrf",
       profile: "documents_sections",
@@ -88,7 +88,7 @@ const configurations = [
   },
   {
     id: "activities",
-    label: "Activiteiten · k3",
+    label: "Activities · k3",
     configuration: {
       method: "bm25",
       profile: "documents_activities",
@@ -97,7 +97,7 @@ const configurations = [
   },
   {
     id: "expand",
-    label: "Uitbreiden · k3",
+    label: "Expansion · k3",
     configuration: {
       method: "dense",
       profile: "documents_sections",
@@ -112,7 +112,7 @@ const catalog = {
   methods,
   profiles: [
     { id: "documents_sections", label: "Bestanden · secties" },
-    { id: "documents_activities", label: "Bestanden · activiteiten" },
+    { id: "documents_activities", label: "Files · activities" },
   ],
   embedding_models: [],
   limits: { max_repeats: 3 },
@@ -134,7 +134,7 @@ function runFor(input, id = "run-one") {
     id: "quality:" + input.dataset,
     suite: "quality",
     dataset: input.dataset,
-    label: "Bronzoeken",
+    label: "Source retrieval",
     family: "retrieval",
     kind: "local",
     case_count: 1,
@@ -371,7 +371,7 @@ async function fixture({
       }
       return route.fulfill({ json: current });
     }
-    return route.fulfill({ status: 404, json: { error: "Onbekend" } });
+    return route.fulfill({ status: 404, json: { error: "Unknown" } });
   });
   const evals = [
     ...qualitySelection.map((item) => ({
@@ -423,24 +423,24 @@ test("direct benchmark selects one question by title, defaults to two repetition
   const flow = await fixture();
   const { page } = flow;
   try {
-    await page.getByLabel("Vraag", { exact: true }).waitFor();
+    await page.getByLabel("Question", { exact: true }).waitFor();
     assert.equal(
-      await page.getByLabel("Vraag", { exact: true }).locator("option").count(),
+      await page.getByLabel("Question", { exact: true }).locator("option").count(),
       18,
     );
     assert.equal(
-      await page.getByLabel("Herhalingen", { exact: true }).inputValue(),
+      await page.getByLabel("Repetitions", { exact: true }).inputValue(),
       "2",
     );
     assert.equal(flow.starts.length, 0);
     assert.deepEqual(flow.mutations, []);
     assert.equal(
       await page
-        .getByRole("button", { name: /Alle (RAG|proeven|vragen)/ })
+        .getByRole("button", { name: /All (RAG|tests|questions)/ })
         .count(),
       0,
     );
-    await page.getByLabel("Vraag", { exact: true }).selectOption("IND26-01");
+    await page.getByLabel("Question", { exact: true }).selectOption("IND26-01");
     await page
       .getByRole("button", { name: "Start benchmark", exact: true })
       .click();
@@ -450,7 +450,7 @@ test("direct benchmark selects one question by title, defaults to two repetition
     assert.equal(flow.starts[0].case_id, "IND26-01");
     assert.equal(flow.starts[0].repeats, 2);
     assert.equal(
-      await page.getByLabel("Vraag", { exact: true }).inputValue(),
+      await page.getByLabel("Question", { exact: true }).inputValue(),
       "IND26-01",
     );
     await page.reload();
@@ -472,12 +472,12 @@ test("polling reveals ungraded native captures and their final result without a 
       metrics:{covered_goals:null,target_goals:null,source_quality_applicable:null},
       goals:original.goals.map(goal=>({...goal,covered:null})),calls:[],assertions:[]};
     flow.current.result.rows.push(partial);
-    await page.waitForFunction(()=>document.querySelector('tr[data-metric="execution"] td')?.textContent==="Nog niet beoordeeld");
+    await page.waitForFunction(()=>document.querySelector('tr[data-metric="execution"] td')?.textContent==="Awaiting evaluation");
     assert.equal(await page.locator('tr[data-metric="sources"] td').first().textContent(),"0/8");
     assert.equal(await page.locator('tr[data-metric="activities"] td').first().textContent(),"0");
     assert.equal(flow.current.progress.completed,0,"captured source evidence is not a completed grading count");
     flow.current.result.rows[0]={...original,status:"passed",native_run_id:"native-capture-one",source_complete:true,required_source_coverage:{...original.required_source_coverage,found:8}};
-    await page.waitForFunction(()=>document.querySelector('tr[data-metric="execution"] td')?.textContent==="Afgerond");
+    await page.waitForFunction(()=>document.querySelector('tr[data-metric="execution"] td')?.textContent==="Completed");
     assert.equal(await page.locator('tr[data-metric="sources"] td').first().textContent(),"8/8");
     assert.equal(flow.current.result.rows.length,1);
     assert.equal(flow.starts.length,0);
@@ -546,7 +546,7 @@ test("comparison properties are rows and repetitions remain separate accessible 
     assert.deepEqual(
       await page.locator(".benchmark-coverage>thead th").allTextContents(),
       [
-        "Eigenschap",
+        "Metric",
         "Variant 1",
         "Variant 2",
         "Variant 3",
@@ -556,7 +556,7 @@ test("comparison properties are rows and repetitions remain separate accessible 
     );
     assert.equal(
       await page
-        .getByRole("tab", { name: "Herhaling 1", exact: true })
+        .getByRole("tab", { name: "Run 1", exact: true })
         .getAttribute("aria-selected"),
       "true",
     );
@@ -566,7 +566,7 @@ test("comparison properties are rows and repetitions remain separate accessible 
     assert.doesNotMatch(await source.innerText(), /5\/8/);
     assert.match(
       await page.locator('tr[data-metric="activities"]').innerText(),
-      /Opgehaalde activiteiten/,
+      /Activities retrieved/,
     );
     assert.equal(
       await page
@@ -577,29 +577,29 @@ test("comparison properties are rows and repetitions remain separate accessible 
     );
     assert.match(
       await page.locator('tr[data-metric="method"]').innerText(),
-      /Op woorden/,
+      /Keyword search/,
     );
     assert.match(
       await page.locator('tr[data-metric="selection"]').innerText(),
-      /3 bronsecties/,
+      /3 source sections/,
     );
     assert.equal(
       await page.locator('tr[data-metric="searches"] td').nth(3).textContent(),
-      "Bronsecties",
+      "Source sections",
     );
     assert.equal(
       await page.locator('tr[data-metric="storage"] td').nth(3).textContent(),
-      "Bestanden · activiteiten",
+      "Files · activities",
     );
     assert.equal(
       await page.locator('tr[data-metric="expansion"] td').nth(3).textContent(),
-      "Nee",
+      "No",
     );
     assert.equal(
       await page.locator('tr[data-metric="expansion"] td').last().textContent(),
-      "Ja",
+      "Yes",
     );
-    await page.getByRole("tab", { name: "Herhaling 2", exact: true }).click();
+    await page.getByRole("tab", { name: "Run 2", exact: true }).click();
     assert.match(
       await page.locator('tr[data-metric="sources"]').innerText(),
       /5\/8/,
@@ -616,7 +616,7 @@ test("comparison properties are rows and repetitions remain separate accessible 
       "2",
     );
     await page
-      .getByRole("button", { name: /Herhaling 2.*Variant 1.*5\/8/ })
+      .getByRole("button", { name: /Run 2.*Variant 1.*5\/8/ })
       .click();
     assert.equal(
       await page
@@ -627,7 +627,7 @@ test("comparison properties are rows and repetitions remain separate accessible 
     );
     assert.match(
       await page.locator(".benchmark-evidence").innerText(),
-      /Gevonden/,
+      /Found/,
     );
     assert.equal(await page.evaluate(() => window.injected === true), false);
   } finally {
@@ -645,37 +645,37 @@ test("query time includes query embedding while shared preparation and historica
     const timing = page.locator('tr[data-metric="timing"]');
     assert.equal(
       await timing.locator("th").textContent(),
-      "Zoektijd incl. query-embedding (ms)",
+      "Search time including query embedding (ms)",
     );
     assert.deepEqual(await timing.locator("td").allTextContents(), [
       "100",
-      "Onbekend",
-      "Onbekend",
-      "Onbekend",
-      "Onbekend",
+      "Unknown",
+      "Unknown",
+      "Unknown",
+      "Unknown",
     ]);
     assert.equal(
       await page
         .locator('tr[data-metric="preparation"] td')
         .first()
         .textContent(),
-      "5.000",
+      "5,000",
     );
     await page
-      .getByRole("button", { name: /Herhaling 1.*Variant 1.*3\/8/ })
+      .getByRole("button", { name: /Run 1.*Variant 1.*3\/8/ })
       .click();
     const detail = page.locator(".benchmark-evidence");
     assert.equal(
       await detail
-        .getByRole("row", { name: /^Rankingstijd \(ms\)/ })
+        .getByRole("row", { name: /^Ranking time \(ms\)/ })
         .locator("td")
         .first()
         .textContent(),
-      "4,609",
+      "4.609",
     );
     assert.equal(
       await detail
-        .getByRole("row", { name: /^Query-embedding \(ms\)/ })
+        .getByRole("row", { name: /^Query embedding \(ms\)/ })
         .locator("td")
         .first()
         .textContent(),
@@ -683,25 +683,25 @@ test("query time includes query embedding while shared preparation and historica
     );
     assert.equal(
       await detail
-        .getByRole("row", { name: /^Query-embedding uit cache/ })
+        .getByRole("row", { name: /^Query embedding from cache/ })
         .locator("td")
         .first()
         .textContent(),
-      "Nee",
+      "No",
     );
     assert.equal(
       await detail
-        .getByRole("row", { name: /^Model laden \(gedeeld, ms\)/ })
+        .getByRole("row", { name: /^Model loading \(shared, ms\)/ })
         .locator("td")
         .first()
         .textContent(),
-      "2.000",
+      "2,000",
     );
-    assert.doesNotMatch(await detail.innerText(), /Gemeten zoektijd/);
-    await page.getByRole("tab", { name: "Herhaling 2", exact: true }).click();
+    assert.doesNotMatch(await detail.innerText(), /Measured search time/);
+    await page.getByRole("tab", { name: "Run 2", exact: true }).click();
     assert.equal(
       await page.locator('tr[data-metric="timing"] td').first().textContent(),
-      "Onbekend",
+      "Unknown",
     );
     assert.equal(
       await page.locator('tr[data-metric="preparation"]').count(),
@@ -719,10 +719,10 @@ test("configured third repetition supports arrow and home/end keyboard navigatio
   });
   const { page } = flow;
   try {
-    const first = page.getByRole("tab", { name: "Herhaling 1", exact: true });
+    const first = page.getByRole("tab", { name: "Run 1", exact: true });
     await first.focus();
     await page.keyboard.press("End");
-    const third = page.getByRole("tab", { name: "Herhaling 3", exact: true });
+    const third = page.getByRole("tab", { name: "Run 3", exact: true });
     assert.equal(await third.getAttribute("aria-selected"), "true");
     assert.equal(
       await third.evaluate((node) => document.activeElement === node),
@@ -750,26 +750,26 @@ test("a partial run distinguishes a proven failed attempt from never-executed va
     const status = page.locator('tr[data-metric="execution"]');
     await status.waitFor();
     assert.equal(
-      await status.getByText("Uitvoeringsfout", { exact: true }).count(),
+      await status.getByText("Execution error", { exact: true }).count(),
       1,
     );
-    assert.equal(await status.locator("td").first().textContent(), "Afgerond");
+    assert.equal(await status.locator("td").first().textContent(), "Completed");
     assert.equal(
       await page
         .locator('tr[data-metric="activities"] td')
         .last()
         .textContent(),
-      "Onbekend",
+      "Unknown",
     );
     assert.equal(
       await page.locator('tr[data-metric="sources"] td').last().textContent(),
       "—",
     );
-    await page.getByRole("tab", { name: "Herhaling 2", exact: true }).click();
+    await page.getByRole("tab", { name: "Run 2", exact: true }).click();
     assert.equal(
       await page
         .locator('tr[data-metric="execution"]')
-        .getByText("Niet uitgevoerd", { exact: true })
+        .getByText("Not run", { exact: true })
         .count(),
       2,
     );
@@ -827,7 +827,7 @@ test("mobile keeps the page bounded while all variant columns can be panned", as
     );
     await page.locator(".benchmark-coverage-value").first().click();
     const close = page.getByRole("button", {
-      name: "Sluit broncontrole",
+      name: "Close source check",
       exact: true,
     });
     const bounds = await close.boundingBox();
@@ -874,13 +874,13 @@ test("mobile keeps the page bounded while all variant columns can be panned", as
     );
     await close.click();
     await page
-      .getByRole("button", { name: "Benchmark wijzigen", exact: true })
+      .getByRole("button", { name: "Edit benchmark", exact: true })
       .click();
-    await page.getByLabel("Vraag", { exact: true }).focus();
+    await page.getByLabel("Question", { exact: true }).focus();
     await page.keyboard.press("Tab");
     assert.equal(
       await page
-        .getByLabel("Onderdeel", { exact: true })
+        .getByLabel("Mode", { exact: true })
         .evaluate((node) => document.activeElement === node),
       true,
     );
@@ -901,14 +901,14 @@ test("stop and terminal handoff retain the selected question and never start ano
       .click();
     await page
       .locator("#run-status")
-      .getByText(/Gestopt/)
+      .getByText(/Cancelled/)
       .waitFor();
     assert.equal(flow.cancelled, true);
     await page
-      .getByRole("button", { name: "Bespreek in Codex", exact: true })
+      .getByRole("button", { name: "Discuss in Codex", exact: true })
       .click();
     await page
-      .getByText("Terminalcommando gekopieerd.", { exact: true })
+      .getByText("Terminal command copied.", { exact: true })
       .waitFor();
     assert.match(
       await page.evaluate(() => window.copiedHandoff),

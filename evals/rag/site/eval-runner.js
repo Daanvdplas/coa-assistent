@@ -15,7 +15,7 @@
   let active = null;
   let sessionId = null;
   let benchmarkStarting = false;
-  const localOnly = 'Zoektests kun je alleen lokaal starten.';
+  const localOnly = 'Run search tests from a local copy.';
   const canRun = () => catalog?.can_run === true;
   const methodFor = id => catalog.methods.find(item => item.id === id);
   const modelName = id => catalog.embedding_models.find(item => item.id === id)?.label || id;
@@ -23,8 +23,8 @@
     if (!['GET', 'HEAD'].includes((options?.method || 'GET').toUpperCase()) && !canRun()) throw new Error(localOnly);
     const response = await fetch(url, { cache: 'no-store', ...options });
     let payload;
-    try { payload = await response.json(); } catch { throw new Error('De server gaf geen leesbaar resultaat.'); }
-    if (!response.ok) throw new Error(typeof payload.error?.message === 'string' ? payload.error.message : typeof payload.error === 'string' ? payload.error : 'De zoektest is nu niet beschikbaar. Probeer het later opnieuw.');
+    try { payload = await response.json(); } catch { throw new Error('The server returned an unreadable response.'); }
+    if (!response.ok) throw new Error(typeof payload.error?.message === 'string' ? payload.error.message : typeof payload.error === 'string' ? payload.error : 'The search test is unavailable. Try again later.');
     return payload;
   }
   function state(card, text, type = '') {
@@ -41,7 +41,7 @@
       card.stop.disabled = !canRun() || card.cancelling === true;
       card.benchmark.hidden = !canRun();
       card.benchmark.disabled = !canRun() || Boolean(active) || benchmarkStarting || !card.evaluation.dataset || !card.evaluation.case_id;
-      card.modelLabel.textContent = usesEmbeddings ? 'Embeddingmodel' : 'Embeddingmodel (niet gebruikt)';
+      card.modelLabel.textContent = usesEmbeddings ? 'Embedding model' : 'Embedding model (unused)';
     }
   }
   function sourceLabel(ref) {
@@ -64,7 +64,7 @@
   }
   function expected(card, evaluation) {
     const section=node('section',null,'eval-expectations');
-    section.append(node('h3','Verwachte bronstukken'));
+    section.append(node('h3','Expected source passages'));
     const goals=node('ul',null,'eval-goals');
     card.sourceViews=new Map();
     for (const goal of evaluation.expected_goals || []) {
@@ -72,7 +72,7 @@
       const content=node('div',null,'eval-goal-content');
       const alternatives=goal.alternatives || [];
       for (const [index,option] of alternatives.entries()) {
-        if (index) content.append(node('p','of','eval-source-or'));
+        if (index) content.append(node('p','or','eval-source-or'));
         for (const ref of option) {
           const key=referenceKey(ref);
           if (card.sourceViews.has(key)) {
@@ -95,21 +95,21 @@
     return section;
   }
   function renderResult(card, run) {
-    if (!run.result || !Array.isArray(run.result.rows) || run.result.rows.length!==1 || !run.result.sources) throw new Error('De uitvoering bevat geen controleerbare bronresultaten.');
+    if (!run.result || !Array.isArray(run.result.rows) || run.result.rows.length!==1 || !run.result.sources) throw new Error('This run has no verifiable source results.');
     const row=run.result.rows[0];
     card.results.replaceChildren();
     if (row.status==='error') {
-      failed(card,row.reason || 'De lokale broncontrole kon niet worden afgerond.');
+      failed(card,row.reason || 'The local source check could not finish.');
       return;
     }
     const applicable=row.metrics?.source_quality_applicable===true && row.source_complete!==null;
     const matched=new Set();
     if (applicable) {
       const goals=new Map((row.goals || []).map(goal=>[goal.id,goal]));
-      if (goals.size!==card.goalReferences.size) throw new Error('De broncontrole hoort niet bij de verwachte bronstukken.');
+      if (goals.size!==card.goalReferences.size) throw new Error('The source check does not match the expected passages.');
       for (const [id,references] of card.goalReferences) {
         const goal=goals.get(id);
-        if (typeof goal?.covered!=='boolean') throw new Error('De broncontrole mist een verwachte bronstatus.');
+        if (typeof goal?.covered!=='boolean') throw new Error('The source check is missing a required source status.');
         for (const option of goal.alternatives || []) for (const ref of option) {
           const key=referenceKey(ref);
           if (ref.found===true && references.has(key)) matched.add(key);
@@ -121,7 +121,7 @@
     for (const call of row.calls || []) {
       for (const key of call.hits || []) {
         const source=run.result.sources[key];
-        if (!source) throw new Error('Een gevonden bronstuk ontbreekt in het resultaat.');
+        if (!source) throw new Error('A retrieved passage is missing from the result.');
         const identity=referenceKey(source);
         if (seen.has(identity))continue;
         seen.add(identity);
@@ -137,21 +137,21 @@
       }
     }
     for(const [key,view] of card.sourceViews){
-      view.state.textContent=applicable?(verified.has(key)?'Gevonden':'Ontbreekt'):'';
+      view.state.textContent=applicable?(verified.has(key)?'Found':'Missing'):'';
       view.content.classList.toggle('eval-source-found',applicable&&verified.has(key));
     }
-    if (hits.children.length) card.results.append(node('h3','Andere gevonden bronstukken'),hits);
-    else if (!seen.size) card.results.append(node('p','Geen bronstukken gevonden.'));
+    if (hits.children.length) card.results.append(node('h3','Other retrieved passages'),hits);
+    else if (!seen.size) card.results.append(node('p','No source passages found.'));
     const coverage=row.required_source_coverage;
     const known=coverage?.unit==='sections'&&Number.isInteger(coverage.found)&&Number.isInteger(coverage.total)&&coverage.found>=0&&coverage.found<=coverage.total;
-    const score=node('p',coverage?.applicable===false||coverage?.total===0?'N.v.t.':known?`${coverage.found}/${coverage.total} bronsecties gevonden`:'Bronsecties: onbekend','eval-score');
-    if(applicable&&known&&(coverage.found!==row.metrics.covered_goals||coverage.total!==row.metrics.target_goals))card.results.append(node('p',`${row.metrics.covered_goals}/${row.metrics.target_goals} bewijsdoelen compleet`,'eval-goal-score'));
+    const score=node('p',coverage?.applicable===false||coverage?.total===0?'N/A':known?`${coverage.found}/${coverage.total} source sections found`:'Source sections: unknown','eval-score');
+    if(applicable&&known&&(coverage.found!==row.metrics.covered_goals||coverage.total!==row.metrics.target_goals))card.results.append(node('p',`${row.metrics.covered_goals}/${row.metrics.target_goals} evidence goals met`,'eval-goal-score'));
     score.dataset.status=applicable?(row.source_complete?'complete':'incomplete'):'unassessed';
     score.setAttribute('role','status');card.results.append(score);
   }
   function failed(card, message) {
     clearPresentation(card);
-    state(card,'Uitvoeringsfout: '+message,'error');
+    state(card,'Execution error: '+message,'error');
     card.results.replaceChildren();
   }
   function release(card) {
@@ -166,31 +166,31 @@
       const run = await request('/api/evals/rag/runs/' + encodeURIComponent(runId), {headers:{'x-session-id':sessionId}});
       if (active!==card || card.runId!==runId || card.cancelling)return;
       terminal = ['completed','failed','cancelled'].includes(run.status);
-      if (run.run_id !== runId || run.eval_id !== card.evaluation.id) throw new Error('De ontvangen uitvoering hoort niet bij deze test.');
+      if (run.run_id !== runId || run.eval_id !== card.evaluation.id) throw new Error('The returned run does not belong to this test.');
       if (run.status === 'completed') {
-        if (run.method !== selection.method || (methodFor(run.method)?.uses_embeddings && run.embedding_model !== selection.embedding_model)) throw new Error('De uitgevoerde zoekinstellingen wijken af van de gekozen instellingen.');
+        if (run.method !== selection.method || (methodFor(run.method)?.uses_embeddings && run.embedding_model !== selection.embedding_model)) throw new Error('The run used different search settings from those selected.');
         if (methodFor(run.method)?.uses_embeddings) {
           const spec=catalog.embedding_models.find(model=>model.id===selection.embedding_model);
           const actual=run.embedding_identity;
-          if (!spec?.repository || typeof actual?.model!=='string' || !actual.model.startsWith(spec.repository+'@') || !/^[0-9a-f]{40}$/.test(actual.model.slice(spec.repository.length+1)) || actual.dimensions!==spec.dimensions) throw new Error('Het werkelijk gebruikte embeddingmodel past niet bij deze uitvoering.');
-        } else if (run.embedding_identity!==null || run.embedding_model!==null) throw new Error('Woordzoeken mag geen gebruikt embeddingmodel vermelden.');
+          if (!spec?.repository || typeof actual?.model!=='string' || !actual.model.startsWith(spec.repository+'@') || !/^[0-9a-f]{40}$/.test(actual.model.slice(spec.repository.length+1)) || actual.dimensions!==spec.dimensions) throw new Error('The embedding model used does not match this run.');
+        } else if (run.embedding_identity!==null || run.embedding_model!==null) throw new Error('Keyword search reported an unexpected embedding model.');
         card.status.textContent='';renderResult(card, run);release(card);return;
       }
       if (run.status === 'cancelled') {
-        state(card,'Geannuleerd');card.results.replaceChildren();release(card);return;
+        state(card,'Cancelled');card.results.replaceChildren();release(card);return;
       }
       if (run.status === 'failed') {
-        failed(card, run.error?.message || 'De lokale zoektest kon niet worden uitgevoerd.'); release(card); return;
+        failed(card, run.error?.message || 'The local search test failed to run.'); release(card); return;
       }
-      if (!['preparing', 'running'].includes(run.status)) throw new Error('De server gaf een onbekende uitvoeringsstatus.');
-      card.status.textContent = run.status === 'preparing' ? methodFor(selection.method)?.uses_embeddings ? modelName(selection.embedding_model)+' en zoekindex voorbereiden…' : 'Zoekindex voorbereiden…' : 'Bronstukken zoeken en controleren…';
-      if (Number.isInteger(run.progress?.completed) && Number.isInteger(run.progress?.total) && run.progress.total > 0) card.status.textContent += ` ${run.progress.completed} van ${run.progress.total} afgerond.`;
+      if (!['preparing', 'running'].includes(run.status)) throw new Error('The server returned an unknown run status.');
+      card.status.textContent = run.status === 'preparing' ? methodFor(selection.method)?.uses_embeddings ? 'Preparing ' + modelName(selection.embedding_model) + ' and the search index…' : 'Preparing the search index…' : 'Retrieving and checking source passages…';
+      if (Number.isInteger(run.progress?.completed) && Number.isInteger(run.progress?.total) && run.progress.total > 0) card.status.textContent += ` ${run.progress.completed} of ${run.progress.total} complete.`;
       card.timer=setTimeout(() => poll(card, runId, selection), 750);
     } catch (error) {
       if (terminal) { failed(card, error.message); release(card); return; }
-      state(card, 'Status onbekend');
-      card.status.textContent = error.message + ' De zoektest kan nog lopen. Haal de status opnieuw op.';
-      const retry = node('button', 'Status opnieuw ophalen'); retry.type = 'button';
+      state(card, 'Unknown status');
+      card.status.textContent = error.message + ' The search test may still be running. Refresh its status.';
+      const retry = node('button', 'Refresh status'); retry.type = 'button';
       retry.addEventListener('click', () => { retry.remove(); poll(card, runId, selection); }, { once: true });
       card.results.replaceChildren(retry);
     }
@@ -198,38 +198,38 @@
   async function start(card) {
     if (!canRun() || active) return;
     const selection = { eval_id: card.evaluation.id, method: card.method.value, embedding_model: card.model.value };
-    clearPresentation(card);active = card; controls(); state(card, 'Bezig'); card.status.textContent = 'Zoektest starten…'; card.results.replaceChildren(); card.results.setAttribute('aria-busy', 'true');
+    clearPresentation(card);active = card; controls(); state(card, 'Running'); card.status.textContent = 'Starting search test…'; card.results.replaceChildren(); card.results.setAttribute('aria-busy', 'true');
     try {
       if (!sessionId) {
         const session = await request('/api/session', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({seen_question_ids:[]})});
-        if (typeof session.session_id !== 'string' || !session.session_id) throw new Error('Er kon geen lokale sessie worden gestart.');
+        if (typeof session.session_id !== 'string' || !session.session_id) throw new Error('Could not start a local session.');
         sessionId = session.session_id;
       }
       const run = await request('/api/evals/rag/runs', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-session-id':sessionId }, body: JSON.stringify(selection) });
-      if (typeof run.run_id !== 'string' || run.eval_id !== card.evaluation.id) throw new Error('De server gaf geen geldige uitvoering terug.');
+      if (typeof run.run_id !== 'string' || run.eval_id !== card.evaluation.id) throw new Error('The server did not return a valid run.');
       card.runId=run.run_id;card.selection=selection;card.stop.hidden=false;card.stop.disabled=!canRun();
       await poll(card, run.run_id, selection);
     } catch (error) { failed(card, error.message); release(card); }
   }
   async function stop(card) {
     if (!canRun() || active!==card || !card.runId || card.cancelling)return;
-    card.cancelling=true;card.stop.disabled=true;clearTimeout(card.timer);card.status.textContent='Zoektest stoppen…';
+    card.cancelling=true;card.stop.disabled=true;clearTimeout(card.timer);card.status.textContent='Stopping search test…';
     try {
       await request('/api/evals/rag/runs/'+encodeURIComponent(card.runId),{method:'DELETE',headers:{'x-session-id':sessionId}});
       card.cancelling=false;await poll(card,card.runId,card.selection);
     } catch(error) {
-      card.cancelling=false;card.stop.disabled=!canRun();card.status.textContent=error.message+' Controleer opnieuw of de test nog loopt.';
+      card.cancelling=false;card.stop.disabled=!canRun();card.status.textContent=error.message+' Check whether the test is still running.';
       card.timer=setTimeout(()=>poll(card,card.runId,card.selection),750);
     }
   }
   async function benchmark(card) {
     if (!canRun() || active || benchmarkStarting || !card.evaluation.dataset || !card.evaluation.case_id) return;
-    benchmarkStarting=true;controls();byId('eval-catalog-status').textContent='Benchmark starten…';
+    benchmarkStarting=true;controls();byId('eval-catalog-status').textContent='Starting benchmark…';
     try {
       const {questionStartRequest}=await import('/assets/benchmark-model.js');
       const action=questionStartRequest(window.sessionStorage,{dataset:card.evaluation.dataset,case_id:card.evaluation.case_id,mode:'rag',repeats:2});
       const run=await request('/api/benchmarks/questions/start',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(action.payload)});
-      if(typeof run.id!=='string'||!run.id)throw new Error('De server gaf geen geldige benchmark terug.');
+      if(typeof run.id!=='string'||!run.id)throw new Error('The server did not return a valid benchmark.');
       sessionStorage.removeItem(action.key);window.location.assign('/benchmark/?run='+encodeURIComponent(run.id));
     }catch(error){benchmarkStarting=false;controls();byId('eval-catalog-status').textContent=error.message;}
   }
@@ -250,10 +250,10 @@
     availableMethods.forEach(method => { const option = node('option', method.label); option.value = method.id; card.method.append(option); });
     card.method.value = availableMethods.some(method => method.id === catalog.default_method) ? catalog.default_method : availableMethods[0]?.id;
     card.model = node('select'); card.model.id = modelId;
-    catalog.embedding_models.forEach(model => { const option = node('option', model.label + (model.available ? '' : ' · niet beschikbaar')); option.value = model.id; option.disabled = !model.available; card.model.append(option); });
+    catalog.embedding_models.forEach(model => { const option = node('option', model.label + (model.available ? '' : ' · unavailable')); option.value = model.id; option.disabled = !model.available; card.model.append(option); });
     card.model.value = catalog.embedding_models.some(model => model.id === catalog.default_embedding_model && model.available) ? catalog.default_embedding_model : catalog.embedding_models.find(model => model.available)?.id || '';
-    const methodLabel = node('label', 'Zoekmethode'); methodLabel.htmlFor = methodId;
-    card.modelLabel = node('label', 'Embeddingmodel'); card.modelLabel.htmlFor = modelId;
+    const methodLabel = node('label', 'Search method'); methodLabel.htmlFor = methodId;
+    card.modelLabel = node('label', 'Embedding model'); card.modelLabel.htmlFor = modelId;
     const methodField = node('div'); methodField.append(methodLabel, card.method); const modelField = node('div'); modelField.append(card.modelLabel, card.model); form.append(methodField, modelField);
     card.choice={method:card.method.value,embedding_model:card.model.value};
     card.method.addEventListener('change',()=>selectionChanged(card));
@@ -262,16 +262,16 @@
     card.stop=node('button','Stop test','eval-stop');card.stop.type='button';card.stop.hidden=true;card.stop.disabled=true;card.stop.addEventListener('click',()=>stop(card));
     const buttons=node('div',null,'eval-run-buttons');buttons.append(card.start,card.stop);
     card.status = node('p', '', 'eval-status'); card.status.setAttribute('role', 'status');
-    card.results = node('section', null, 'eval-results'); card.results.setAttribute('aria-label', 'Resultaat van ' + evaluation.question);
+    card.results = node('section', null, 'eval-results'); card.results.setAttribute('aria-label', 'Result for ' + evaluation.question);
     body.append(form, buttons, card.status, card.results); details.append(summary, body); cards.push(card); return details;
   }
   async function load() {
     if (catalog) { catalog.can_run = false; controls(); }
     byId('eval-catalog-retry').hidden = true;
-    byId('eval-catalog-status').textContent = 'Zoektests laden…';
+    byId('eval-catalog-status').textContent = 'Loading search tests…';
     try {
       const loaded = await request('/api/evals/rag/catalog');
-      if (loaded.schema_version !== 1 || !Array.isArray(loaded.evals) || !loaded.evals.length || !Array.isArray(loaded.methods) || !loaded.methods.length || !Array.isArray(loaded.embedding_models) || !loaded.embedding_models.length) throw new Error('De zoektests zijn nu niet beschikbaar.');
+      if (loaded.schema_version !== 1 || !Array.isArray(loaded.evals) || !loaded.evals.length || !Array.isArray(loaded.methods) || !loaded.methods.length || !Array.isArray(loaded.embedding_models) || !loaded.embedding_models.length) throw new Error('Search tests are currently unavailable.');
       catalog = loaded;
       cards.length = 0; list.replaceChildren(...catalog.evals.map(makeCard)); controls();
       byId('eval-catalog-status').textContent = canRun() ? '' : localOnly;
@@ -281,7 +281,7 @@
   byId('saved-evaluations')?.addEventListener('toggle',event=>{
     if (!event.target.open || archiveLoaded)return;
     archiveLoaded=true;
-    for (const src of ['/assets/results.js?v=20261116-sources','/assets/promptfoo-results.js?v=20261120-cache']) {
+    for (const src of ['/assets/results.js?v=20261203-english','/assets/promptfoo-results.js?v=20261203-english']) {
       const script=document.createElement('script');script.src=src;script.async=false;document.head.append(script);
     }
   });

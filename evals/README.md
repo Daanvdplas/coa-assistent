@@ -14,6 +14,15 @@ Model sessions and separate AI judgments use **Codex CLI**. Local retrieval and 
 
 Product code and fictional activity sources remain in `src/` and `fixtures/`. Ordinary software tests remain in `tests/`; evaluation-specific TypeScript/report checks sit with their evaluation. Existing `eval`, `experiment` and `lab` CLI commands remain available.
 
+## Run retrieval evals in the browser
+
+Install the Node.js dependencies with `npm ci --ignore-scripts --no-audit --no-fund`. Then use the [credential-free local startup command](../docs/LOCAL_SETUP.md#preview-without-model-calls). Append `--features sqlite` to include SQLite benchmark variants.
+
+- Open [Evals](http://127.0.0.1:8766/resultaten/), expand a question, select a search method and click **Start test**.
+- Open [Benchmark](http://127.0.0.1:8766/benchmark/), select a question and the **Source retrieval** mode, set repetitions and click **Start benchmark**. Select a saved run to review the measurements.
+
+Retrieval runs use local search and make no answer-model calls. The COA Assistent mode requires a configured runtime and explicit model-use authorization.
+
 ## Preserved history
 
 Raw JSON/JSONL, frozen datasets and manifests retain their exact bytes. Historical paths and the sealed October archive identify provenance; they are not instructions to recreate old directories. Current procedures use the current paths. The October archive README is itself hashed and stays in its original language. Frozen [AUTHORING notes](shared/datasets/independent-20261103/AUTHORING.md) retain their original candidate wording; the additive freeze manifest records the later decision.

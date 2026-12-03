@@ -31,40 +31,40 @@ export function outcome(row) {
 }
 
 export const labels = {
-  passed: "Compleet",
-  failed: "Bronnen ontbreken",
-  error: "Uitvoeringsfout",
-  not_run: "Niet uitgevoerd",
-  not_applicable: "N.v.t.",
-  unknown: "Onbekend",
-  queued: "In wachtrij",
-  running: "Bezig",
-  preparing: "Voorbereiden",
-  retrieved_ungraded: "Nog niet beoordeeld",
-  cancelled: "Gestopt",
-  cancelling: "Stoppen…",
-  interrupted: "Onderbroken",
-  completed: "Afgerond",
+  passed: "Complete",
+  failed: "Sources missing",
+  error: "Execution error",
+  not_run: "Not run",
+  not_applicable: "N/A",
+  unknown: "Unknown",
+  queued: "Queued",
+  running: "Running",
+  preparing: "Preparing",
+  retrieved_ungraded: "Awaiting evaluation",
+  cancelled: "Cancelled",
+  cancelling: "Stopping…",
+  interrupted: "Interrupted",
+  completed: "Completed",
 };
 
 export function executionStatus(status) {
-  return status === "failed" ? "Uitvoeringsfout" : labels[status] || status;
+  return status === "failed" ? "Execution error" : labels[status] || status;
 }
 
 export function sourceCoverageText(row) {
-  if (!row) return "Niet uitgevoerd";
-  if (outcome(row) === "error") return "Uitvoeringsfout";
+  if (!row) return "Not run";
+  if (outcome(row) === "error") return "Execution error";
   const coverage = row.required_source_coverage;
-  if (!coverage || coverage.unit !== "sections") return "Onbekend";
-  if (coverage.applicable === false) return "N.v.t.";
-  if (coverage.total === 0) return "N.v.t.";
+  if (!coverage || coverage.unit !== "sections") return "Unknown";
+  if (coverage.applicable === false) return "N/A";
+  if (coverage.total === 0) return "N/A";
   if (
     !Number.isInteger(coverage.found) ||
     !Number.isInteger(coverage.total) ||
     coverage.found < 0 ||
     coverage.found > coverage.total
   )
-    return "Onbekend";
+    return "Unknown";
   return `${coverage.found}/${coverage.total}`;
 }
 
@@ -111,7 +111,7 @@ export function metricText(row) {
     ["passed", "failed"].includes(status) &&
     row.assertions?.length
   ) {
-    return `${row.assertions.filter((check) => check.pass === true).length}/${row.assertions.length} controles`;
+    return `${row.assertions.filter((check) => check.pass === true).length}/${row.assertions.length} checks`;
   }
   if (["passed", "failed"].includes(status)) {
     const metrics = row.metrics || {};
