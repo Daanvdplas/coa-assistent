@@ -192,6 +192,8 @@ export interface Plan {
   schema_version: number;
   selection: Selection;
   groups: Group[];
+  scope?: "all";
+  questions?: ReturnType<typeof currentQuestions>;
   totals: {
     local: number;
     model: number;
@@ -247,17 +249,20 @@ const datasetLabels: Record<string, string> = {
   [REGRESSION]: "All suitable options · twelve documents",
   garden: "Gardening regression · five documents",
 };
+function currentQuestions() {
+  return [DEMO, REGRESSION].flatMap(dataset => inputs(dataset).map(row => ({
+      id: row.case_id, case_id: row.case_id, dataset, question: row.question, title: row.question + (["P01","T02"].includes(row.case_id) ? " · Historical criteria" : ["RAG26-01","RAG26-03"].includes(row.case_id) ? " · Quality eval" : ""),
+      corpus_sha256: read(questionPath(dataset)).corpus_sha256,
+      supported_modes: ["rag", "assistant"],
+  })));
+}
 export function catalog() {
   const qualitySelectionBytes = readFileSync(join(ROOT, "evals/shared/selections/rag-quality-12-20261120.json"));
   const qualitySelection = JSON.parse(qualitySelectionBytes.toString());
   return {
     schema_version: 1,
     quality_selection: { id: qualitySelection.id, sha256: digest(qualitySelectionBytes) },
-    questions: [DEMO, REGRESSION].flatMap(dataset => inputs(dataset).map(row => ({
-      id: row.case_id, case_id: row.case_id, dataset, question: row.question, title: row.question + (["P01","T02"].includes(row.case_id) ? " · Historical criteria" : ["RAG26-01","RAG26-03"].includes(row.case_id) ? " · Quality eval" : ""),
-      corpus_sha256: read(questionPath(dataset)).corpus_sha256,
-      supported_modes: ["rag", "assistant"],
-    }))),
+    questions: currentQuestions(),
     datasets: [
       DEMO,
       ...shared.filter((d) => d !== DEMO),
@@ -296,13 +301,24 @@ export function catalog() {
 export function questionPlan(input: unknown): Plan {
   if (!input || typeof input !== "object" || Array.isArray(input)) throw Error("Choose a question.");
   const value = input as Record<string, unknown>;
+  const profiles = process.env.COA_BENCHMARK_SQLITE === "0" ? ["documents_sections", "documents_activities"] : [];
+  if (value.scope === "all") {
+    if (Object.keys(value).some(key => !["scope", "repeats"].includes(key))) throw Error("Run all accepts only retrieval repetitions.");
+    const planned = plan({
+      datasets: [DEMO, REGRESSION],
+      suites: ["quality", "browser"],
+      profiles,
+      repeats: value.repeats ?? 2,
+    });
+    return { ...planned, scope: "all", questions: currentQuestions(), can_start: planned.totals.blocked === 0 };
+  }
   if (Object.keys(value).some(key => !["dataset", "case_id", "repeats", "mode", "authorization"].includes(key))) throw Error("Unknown question setting.");
   const dataset = String(value.dataset), caseId = String(value.case_id);
   if (![DEMO, REGRESSION].includes(dataset) || !inputs(dataset).some(row => row.case_id === caseId)) throw Error("Choose a current evaluation question.");
   const mode = value.mode ?? "rag";
   if (!["rag", "assistant"].includes(String(mode))) throw Error("Unknown benchmark mode.");
   return plan({datasets:[dataset],case_ids:[caseId],suites:mode === "assistant" ? ["assistant-rig"] : ["quality", "browser"],
-    profiles: process.env.COA_BENCHMARK_SQLITE === "0" ? ["documents_sections", "documents_activities"] : [],
+    profiles,
     repeats:value.repeats ?? 2, ...(mode === "assistant" && value.authorization ? {authorization:value.authorization} : {})});
 }
 function strings(
@@ -767,6 +783,7 @@ export interface Progress {
   result: {
     rows: Record<string, any>[];
     sources: Record<string, unknown>;
+    case_errors?: { dataset: string; case_id: string; message: string }[];
   };
   progress: {
     completed: number;
@@ -1139,7 +1156,7 @@ export async function projectQuestionBatchResults(
 
 async function questionBatch(
   groups: Group[], sel: Selection, output: string, progress: Progress,
-  checkpoint: () => void, executor: Executor,
+  checkpoint: () => void, executor: Executor, partPrefix = "batch",
 ) {
   const tests = groups.flatMap(group=>testsFor(suites.find(suite=>suite.id===group.suite)!,group.dataset,sel).map(test=>({
     ...test,metadata:{...test.metadata,benchmark_group_id:group.id,benchmark_request_id:requestKey(test.vars)},
@@ -1147,14 +1164,15 @@ async function questionBatch(
   const first=tests[0].vars;
   const questionSet=read(questionPath(first.dataset));
   for (let repeat=1;repeat<=sel.repeats;repeat++) {
-    const execution_id=randomUUID(),part=join(output,`batch-${repeat}`);
+    const execution_id = randomUUID(), partName = `${partPrefix}-${repeat}`;
+    const part = join(output, partName);
     mkdirSync(part,{recursive:true,mode:0o700});
     const input=join(part,"batch-input.json");
     durable(input,{schema_version:1,execution_id,tests});
     // Display-only expectations stay outside the native search input and worker.
     durable(join(output,"active-native-capture.json"),{schema_version:1,execution_id,dataset:first.dataset,case_id:first.case_id,
       question:first.question,corpus_sha256:questionSet.corpus_sha256,as_of:questionSet.as_of,
-      native_path:`batch-${repeat}/native.jsonl`,embedding_manifest:`batch-${repeat}/benchmark-embeddings.json`,
+      native_path:`${partName}/native.jsonl`,embedding_manifest:`${partName}/benchmark-embeddings.json`,
       requests:tests.map(test=>({request_id:test.metadata.benchmark_request_id,group_id:test.metadata.benchmark_group_id,
         configuration_id:configurationId(test.vars),comparison_key:`${test.metadata.benchmark_group_id}:${test.vars.case_id}:${configurationId(test.vars)}:${repeat}`,
         repeat,vars:test.vars,...(test.vars.method!=="bm25"?{embedding_model:test.vars.embedding_model??"minilm-multilingual"}:{})}))});
@@ -1165,6 +1183,47 @@ async function questionBatch(
     const view=await projectQuestionBatchResults(raw,tests,{execution_id,corpus_sha256:questionSet.corpus_sha256,as_of:questionSet.as_of},loadPreparedBatchRecords(part,execution_id));
     for(const group of groups) addRows(progress,group,view.byGroup.get(group.id)??[],view.sources,repeat);
     checkpoint();
+  }
+}
+
+async function allQuestionBatches(
+  current: Plan, output: string, progress: Progress,
+  checkpoint: () => void, executor: Executor,
+) {
+  const questions = current.questions!;
+  const failures: NonNullable<Progress["result"]["case_errors"]> = [];
+  progress.result.case_errors = failures;
+  for (const [index, { dataset, case_id }] of questions.entries()) {
+    const groups = current.groups.filter(group => group.dataset === dataset);
+    for (const state of progress.groups.filter(state => groups.some(group => group.id === state.id))) {
+      state.status = "running";
+    }
+    checkpoint();
+    try {
+      await questionBatch(groups, { ...current.selection, case_ids: [case_id] }, output, progress, checkpoint, executor, `case-${index + 1}-batch`);
+    } catch {
+      failures.push({ dataset, case_id, message: "This question's benchmark did not finish." });
+      break;
+    }
+    for (const group of groups) {
+      const state = progress.groups.find(state => state.id === group.id)!;
+      if (state.completed === group.execution_count) finishQuestionGroup(progress, state);
+    }
+    checkpoint();
+  }
+  for (const group of current.groups) {
+    const state = progress.groups.find(state => state.id === group.id)!;
+    if (failures.some(item => item.dataset === group.dataset)) finishQuestionGroup(progress, state, true);
+    else if (state.status === "queued") state.status = "not_run";
+  }
+  checkpoint();
+}
+function finishQuestionGroup(progress: Progress, state: Progress["groups"][number], interrupted = false) {
+  const failed = interrupted || progress.result.rows.some(row => row.group_id === state.id && row.status === "error");
+  state.status = failed ? "failed" : "completed";
+  if (failed) {
+    state.error = "One or more local variants could not finish.";
+    progress.error ??= state.error;
   }
 }
 function assistantRows(records: Record<string, any>[], group: Group) {
@@ -1359,7 +1418,9 @@ export async function execute(
   expected?: Plan,
   executor: Executor = subprocess,
 ): Promise<Progress> {
-  const current = plan(input);
+  const current = expected?.scope === "all"
+    ? questionPlan({ scope: "all", repeats: expected.selection.repeats })
+    : plan(input);
   if (expected) {
     const identities = (p: Plan) =>
       p.groups.map((g) => ({
@@ -1394,6 +1455,10 @@ export async function execute(
   };
   const checkpoint = () => durable(statePath, progress);
   checkpoint();
+  if (current.scope === "all") {
+    await allQuestionBatches(current, output, progress, checkpoint, executor);
+    return progress;
+  }
   const batchGroups=current.groups.filter(group=>!group.block_reason&&group.kind==="local"&&["quality","browser"].includes(group.suite));
   if(current.selection.datasets.length===1&&current.selection.case_ids.length===1&&batchGroups.length===current.groups.length&&
     batchGroups.some(group=>group.suite==="quality")&&batchGroups.reduce((sum,group)=>sum+group.configuration_count,0)>1) {
@@ -1401,11 +1466,7 @@ export async function execute(
     checkpoint();
     try {
       await questionBatch(batchGroups,current.selection,output,progress,checkpoint,executor);
-      for(const state of progress.groups) {
-        const failed=progress.result.rows.some(row=>row.group_id===state.id&&row.status==="error");
-        state.status=failed?"failed":"completed";
-        if(failed) {state.error="One or more local variants could not finish.";progress.error??=state.error;}
-      }
+      for (const state of progress.groups) finishQuestionGroup(progress, state);
     } catch(error) {
       for(const state of progress.groups) {state.status="failed";state.error="The local batch could not finish. Retrieved sources are saved.";}
       progress.error=progress.groups[0].error;

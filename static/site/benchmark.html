@@ -6,7 +6,7 @@
     <title>Benchmark · COA Assistent</title>
     <link rel="stylesheet" href="/assets/site.css?v=20261119" />
     <link rel="stylesheet" href="/assets/benchmark.css?v=20261119" />
-    <script type="module" src="/assets/benchmark.js?v=20261203-english"></script>
+    <script type="module" src="/assets/benchmark.js?v=20261203-history"></script>
   </head>
   <body>
     <nav class="site-nav eval-nav" aria-label="Evaluations">
@@ -25,9 +25,10 @@
     <main class="site-main benchmark-main">
       <header class="benchmark-heading">
         <h1>Benchmark</h1>
-        <button id="edit-benchmark" type="button" hidden>
-          Edit benchmark
-        </button>
+        <div class="benchmark-run-actions">
+          <button id="edit-benchmark" type="button" hidden>New benchmark</button>
+          <button id="plan-all-benchmarks" type="button" hidden>Run all benchmarks</button>
+        </div>
       </header>
       <p id="page-status" role="status">Loading questions…</p>
       <button id="retry-benchmarks" type="button" hidden>Reload</button>

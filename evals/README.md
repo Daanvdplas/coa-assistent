@@ -2,7 +2,7 @@
 
 The website's `/resultaten/` page shows eleven independently audited quality questions (RAG26-01–10 and the complete-list IND26-01 regression) plus T05. Each has a fixed question and required source-section plan, with real search-method and embedding selection. They use the current twelve documents, promptfoo and unchanged protected criteria; old P01/T02 routes and historical raw criteria remain compatible. Full matrices and model trials remain separate. Start with [RAG evaluations](rag/README.md).
 
-The separate `/benchmark/` page runs one selected question across all applicable variants, with two fresh repetitions by default, and compares durable results. Each Evals question has a Benchmark action that starts its local RAG comparison. The question picker contains the preserved seventeen development cases plus the reviewed complete-list regression. RAG and the current Rig assistant are separate modes; model use still requires explicit bounded authorization. Required source-section coverage is shown separately from fact goals and execution errors. It shares only **Evals | Benchmark** navigation with `/resultaten/`; the demo and explanation retain their own presentation. See the [benchmark procedure](benchmark/README.md).
+The separate `/benchmark/` page opens saved results. Start one question or choose **Run all benchmarks** to compare every current question across its applicable local retrieval variants. Both use two fresh repetitions by default. The question picker contains the preserved seventeen development cases plus the reviewed complete-list regression. RAG and the current Rig assistant are separate modes; model use still requires explicit bounded authorization. Required source-section coverage is shown separately from fact goals and execution errors. It shares only **Evals | Benchmark** navigation with `/resultaten/`; the demo and explanation retain their own presentation. See the [benchmark procedure](benchmark/README.md).
 
 All evaluation code, datasets, guides and saved results live here, grouped by what they measure:
 
@@ -19,7 +19,7 @@ Product code and fictional activity sources remain in `src/` and `fixtures/`. Or
 Install the Node.js dependencies with `npm ci --ignore-scripts --no-audit --no-fund`. Then use the [credential-free local startup command](../docs/LOCAL_SETUP.md#preview-without-model-calls). Append `--features sqlite` to include SQLite benchmark variants.
 
 - Open [Evals](http://127.0.0.1:8766/resultaten/), expand a question, select a search method and click **Start test**.
-- Open [Benchmark](http://127.0.0.1:8766/benchmark/), select a question and the **Source retrieval** mode, set repetitions and click **Start benchmark**. Select a saved run to review the measurements.
+- Open [Benchmark](http://127.0.0.1:8766/benchmark/), select a saved run to review its measurements. To run a comparison, choose **New benchmark** for one question or **Run all benchmarks** for the current retrieval suite. Review the planned work and choose **Start benchmark**.
 
 Retrieval runs use local search and make no answer-model calls. The COA Assistent mode requires a configured runtime and explicit model-use authorization.
 
