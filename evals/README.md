@@ -19,7 +19,7 @@ Product code and fictional activity sources remain in `src/` and `fixtures/`. Or
 Install the Node.js dependencies with `npm ci --ignore-scripts --no-audit --no-fund`. Then use the [credential-free local startup command](../docs/LOCAL_SETUP.md#preview-without-model-calls). Append `--features sqlite` to include SQLite benchmark variants.
 
 - Open [Evals](http://127.0.0.1:8766/resultaten/), expand a question, select a search method and click **Start test**.
-- Open [Benchmark](http://127.0.0.1:8766/benchmark/) and select a saved run to review its measurements. To run a comparison, choose **New benchmark**, select one question or **All questions**, review the plan and choose **Start benchmark**. **Back to saved runs** returns to the history page.
+- Open [Benchmark](http://127.0.0.1:8766/benchmark/) and select a saved run to review its measurements. To run a comparison, choose **New benchmark**, select one question or **All questions**, review the plan and choose **Start benchmark**. The all-question leaderboard ranks settings by how many questions found all required source sections on every repetition. Select a setting to see the questions it missed and how they compare with Guided search when that baseline was measured. **Back to saved runs** returns to the history page.
 
 Retrieval runs use local search and make no answer-model calls. The COA Assistent mode requires a configured runtime and explicit model-use authorization.
 

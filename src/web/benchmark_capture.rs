@@ -96,6 +96,8 @@ fn project(
         || request["vars"]["question"] != case.question
         || request["vars"]["case_id"] != case.id
         || request["vars"]["dataset"] != descriptor["dataset"]
+        || request["vars"]["retrieval_policy"] != planned["retrieval_policy"]
+        || record.retrieval_policy.as_deref() != planned["retrieval_policy"].as_str()
         || record.dataset != context.dataset.catalog.identity
         || record.case_id != case.id
         || record.question != case.question

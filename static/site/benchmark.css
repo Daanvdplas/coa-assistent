@@ -196,6 +196,62 @@
 .benchmark-table td:first-child {
   padding-left: 0;
 }
+#benchmark-leaderboard {
+  margin-bottom: 32px;
+}
+.benchmark-score-table > :is(thead, tbody) > tr > :last-child:not([colspan]) {
+  text-align: right;
+  white-space: nowrap;
+}
+.benchmark-score-table > tbody > tr > th {
+  padding-block: 0;
+  color: var(--ink);
+}
+.benchmark-main .benchmark-setting-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 0;
+  border-color: transparent;
+  background: transparent;
+  font-size: 0.9375rem;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.benchmark-setting-marker {
+  flex: none;
+}
+.benchmark-setting-marker::before {
+  content: "▸";
+}
+.benchmark-setting-button[aria-expanded="true"] .benchmark-setting-marker::before {
+  content: "▾";
+}
+.benchmark-setting-note {
+  display: block;
+  padding: 0 0 8px 19px;
+  font-weight: 500;
+}
+.benchmark-score-table [data-leader] > td {
+  color: var(--heading);
+  font-weight: 700;
+}
+.benchmark-scored-questions {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.benchmark-scored-questions li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 12px;
+  padding: 4px 0;
+}
+.benchmark-main .benchmark-scored-questions button {
+  text-align: left;
+  overflow-wrap: anywhere;
+}
 .benchmark-coverage > thead > tr > th {
   min-width: 12rem;
   max-width: 16rem;

@@ -380,7 +380,13 @@ function validateLocal(
   canonical: Map<string, Section>,
 ): void {
   const config = validateConfig(record.config, variables),
-    identity = record.dataset ?? {};
+    identity = record.dataset ?? {},
+    guided = variables.browser_preset === "guided";
+  requireCondition(
+    guided === Boolean(variables.retrieval_policy) &&
+      record.retrieval_policy === variables.retrieval_policy,
+    "Recorded search policy differs from the requested configuration",
+  );
   requireCondition(
     identity.corpus_sha256 === criteria.corpus_sha256 &&
       identity.as_of === criteria.as_of,
@@ -518,7 +524,7 @@ function validateLocal(
     );
     requireCondition(
       ["seed", "activity_expansion"].includes(hit.inclusion) &&
-        (hit.inclusion !== "activity_expansion" ||
+        (guided || hit.inclusion !== "activity_expansion" ||
           seedActivities.has(hit.section.source_id)),
       "Invalid activity expansion",
     );
@@ -537,7 +543,7 @@ function validateLocal(
     omitted.every(
       (row) =>
         String(row.reason ?? "").trim() &&
-        seedActivities.has(row.key.source_id),
+        (guided || seedActivities.has(row.key.source_id)),
     ),
     "Unbound omitted activity section",
   );
@@ -1010,6 +1016,7 @@ export function measure(
     });
   if (
     envelope.operation !== "codex" &&
+    variables.browser_preset !== "guided" &&
     config.selection === "activity_expansion"
   ) {
     const goals = facts.map((fact) => ({

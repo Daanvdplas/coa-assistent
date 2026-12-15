@@ -257,3 +257,56 @@ test("evaluation pages identify their interface as English", () => {
   assert.match(evals, />View previous results</);
   assert.match(benchmark, /<html lang="en">/);
 });
+
+test("retrieval leaderboard scores each planned question once, requiring complete sources on every repeat", () => {
+  const questions = [
+    { dataset: "development", case_id: "P01" },
+    { dataset: "regression", case_id: "P01" },
+  ];
+  const configurations = [
+    { id: "a" },
+    { id: "b" },
+    { id: "guided", configuration: { retrieval_policy: "guided-rag-v5" } },
+    { id: "partial" },
+  ];
+  const groups = questions.map(({ dataset }) => ({
+    id: "quality:" + dataset, dataset, suite: "quality", configurations,
+  }));
+  const proof = (found) => ({
+    found, total: 2, unit: "sections", applicable: true,
+  });
+  const resultRows = questions.flatMap((question, index) =>
+    configurations.flatMap(({ id }) =>
+      [1, 2].map((repeat) => row(id, "passed", 2, {
+        ...question,
+        group_id: groups[index].id,
+        repeat,
+        required_source_coverage: proof(id === "guided" && index === 1 && repeat === 2 ? 1 : 2),
+        ...(id === "partial" && index === 1 ? { status: "error" } : {}),
+      })),
+    ),
+  );
+  const run = {
+    status: "completed",
+    plan: { scope: "all", mode: "rag", questions: [...questions, questions[0]], groups, selection: { repeats: 2 } },
+    result: { rows: [...resultRows, { ...resultRows[0], case_id: "P02" }] },
+  };
+
+  assert.equal(typeof model.retrievalLeaderboard, "function");
+  const entries = model.retrievalLeaderboard(run);
+  assert.deepEqual(entries.map(({ config, passed, assessed, leader, baseline }) => [
+    config.id, passed, assessed, leader, baseline,
+  ]), [
+    ["a", 2, 2, true, false],
+    ["b", 2, 2, true, false],
+    ["guided", 1, 2, false, true],
+    ["partial", 1, 1, false, false],
+  ]);
+  assert.deepEqual(entries[2].questions.map(({ question, status }) => [
+    question.dataset, status,
+  ]), [
+    ["development", "passed"],
+    ["regression", "failed"],
+  ]);
+  assert.equal(entries[3].questions[1].status, "error");
+});
