@@ -62,24 +62,24 @@ const questions = Array.from({ length: 18 }, (_, i) => ({
   supported_modes: ["rag", "assistant"],
 }));
 const methods = [
-  { id: "bm25", label: "Op woorden" },
-  { id: "dense", label: "Op betekenis" },
-  { id: "hybrid_rrf", label: "Combinatie op volgorde" },
+  { id: "bm25", label: "Keyword search" },
+  { id: "dense", label: "Semantic search" },
+  { id: "hybrid_rrf", label: "Rank fusion" },
 ];
 const configurations = [
   {
     id: "bm25-3",
-    label: "Op woorden · k3",
+    label: "Keyword search · k3",
     configuration: { method: "bm25", profile: "documents_sections", top_k: 3 },
   },
   {
     id: "dense-3",
-    label: "Op betekenis · k3",
+    label: "Semantic search · k3",
     configuration: { method: "dense", profile: "documents_sections", top_k: 3 },
   },
   {
     id: "hybrid-6",
-    label: "Combinatie · k6",
+    label: "Rank fusion · k6",
     configuration: {
       method: "hybrid_rrf",
       profile: "documents_sections",
@@ -88,7 +88,7 @@ const configurations = [
   },
   {
     id: "activities",
-    label: "Activiteiten · k3",
+    label: "Activities · k3",
     configuration: {
       method: "bm25",
       profile: "documents_activities",
@@ -97,7 +97,7 @@ const configurations = [
   },
   {
     id: "expand",
-    label: "Uitbreiden · k3",
+    label: "Expansion · k3",
     configuration: {
       method: "dense",
       profile: "documents_sections",
@@ -108,13 +108,15 @@ const configurations = [
 ];
 const catalog = {
   schema_version: 1,
+  can_run: true,
   questions,
   methods,
   profiles: [
     { id: "documents_sections", label: "Bestanden · secties" },
-    { id: "documents_activities", label: "Bestanden · activiteiten" },
+    { id: "documents_activities", label: "Files · activities" },
   ],
   embedding_models: [],
+  current_demo_retrieval_policy: "guided-rag-v5",
   limits: { max_repeats: 3 },
   default_repeats: 2,
 };
@@ -127,6 +129,18 @@ const expected = {
   text: 'Dinsdag van 10.00 tot 12.00 uur. <img src=x onerror="window.injected=true">',
 };
 function runFor(input, id = "run-one") {
+  if (input.scope === "all") {
+    const runs = questions.map(({ dataset, case_id }) => runFor({ dataset, case_id, repeats: input.repeats }, id));
+    const total = runs.reduce((count, run) => count + run.progress.total, 0);
+    return {
+      ...runs[0], question: undefined,
+      status: "running",
+      plan: { ...runs[0].plan, scope: "all", questions, totals: { executions: total }, can_start: true },
+      groups: [...new Map(runs.flatMap(run => run.groups).map(group => [group.id, group])).values()],
+      progress: { completed: 0, total },
+      result: { rows: [], sources: {} },
+    };
+  }
   const question = questions.find(
     (item) => item.dataset === input.dataset && item.case_id === input.case_id,
   );
@@ -134,7 +148,7 @@ function runFor(input, id = "run-one") {
     id: "quality:" + input.dataset,
     suite: "quality",
     dataset: input.dataset,
-    label: "Bronzoeken",
+    label: "Source retrieval",
     family: "retrieval",
     kind: "local",
     case_count: 1,
@@ -265,6 +279,7 @@ async function fixture({
   pagePath = "/benchmark/",
   saved = false,
   mobile = false,
+  savedAll = false,
   uncertain = false,
   running = false,
   repeats = 2,
@@ -291,6 +306,42 @@ async function fixture({
       : null,
     firstLost = uncertain,
     cancelled = false;
+  if (savedAll) {
+    current = runFor({ scope: "all", repeats });
+    const guided = {
+      id: "guided",
+      label: "Guided search",
+      configuration: {
+        retrieval_policy: "guided-rag-v5",
+        method: "hybrid_weighted",
+        profile: "documents_sections",
+        top_k: 3,
+        selection: "activity_expansion",
+        apply_filters: false,
+      },
+    };
+    current.groups = current.groups.map((group) => ({
+      ...group,
+      configurations: [...group.configurations, guided],
+    }));
+    current.plan.groups = current.groups;
+    current.result.rows = questions.flatMap(({ dataset, case_id }) => {
+      const { result } = runFor({ dataset, case_id, repeats });
+      return [...result.rows, ...result.rows
+        .filter((row) => row.configuration_id === "dense-3")
+        .map((row) => ({
+          ...row,
+          configuration_id: "guided",
+          configuration: guided.configuration,
+          required_source_coverage: {
+            ...row.required_source_coverage,
+            found: case_id === "IND26-01" && row.repeat === 2 ? 7 : 8,
+          },
+        }))];
+    });
+    current.status = "completed";
+    current.progress = { completed: current.result.rows.length, total: current.result.rows.length };
+  }
   if (current && running) current.status = "running";
   if (current && nativeCapture) {
     current.status = "running";
@@ -371,7 +422,7 @@ async function fixture({
       }
       return route.fulfill({ json: current });
     }
-    return route.fulfill({ status: 404, json: { error: "Onbekend" } });
+    return route.fulfill({ status: 404, json: { error: "Unknown" } });
   });
   const evals = [
     ...qualitySelection.map((item) => ({
@@ -423,24 +474,21 @@ test("direct benchmark selects one question by title, defaults to two repetition
   const flow = await fixture();
   const { page } = flow;
   try {
-    await page.getByLabel("Vraag", { exact: true }).waitFor();
+    await page.getByRole("button", { name: "New benchmark", exact: true }).waitFor();
+    assert.deepEqual(flow.mutations, []);
+    assert.equal(await page.locator("#benchmark-planner").isVisible(), false);
+    await page.getByRole("button", { name: "New benchmark", exact: true }).click();
+    await page.getByLabel("Question", { exact: true }).waitFor();
     assert.equal(
-      await page.getByLabel("Vraag", { exact: true }).locator("option").count(),
-      18,
+      await page.getByLabel("Question", { exact: true }).locator("option").count(),
+      19,
     );
     assert.equal(
-      await page.getByLabel("Herhalingen", { exact: true }).inputValue(),
+      await page.getByLabel("Repetitions", { exact: true }).inputValue(),
       "2",
     );
     assert.equal(flow.starts.length, 0);
-    assert.deepEqual(flow.mutations, []);
-    assert.equal(
-      await page
-        .getByRole("button", { name: /Alle (RAG|proeven|vragen)/ })
-        .count(),
-      0,
-    );
-    await page.getByLabel("Vraag", { exact: true }).selectOption("IND26-01");
+    await page.getByLabel("Question", { exact: true }).selectOption("IND26-01");
     await page
       .getByRole("button", { name: "Start benchmark", exact: true })
       .click();
@@ -450,7 +498,7 @@ test("direct benchmark selects one question by title, defaults to two repetition
     assert.equal(flow.starts[0].case_id, "IND26-01");
     assert.equal(flow.starts[0].repeats, 2);
     assert.equal(
-      await page.getByLabel("Vraag", { exact: true }).inputValue(),
+      await page.getByLabel("Question", { exact: true }).inputValue(),
       "IND26-01",
     );
     await page.reload();
@@ -472,69 +520,84 @@ test("polling reveals ungraded native captures and their final result without a 
       metrics:{covered_goals:null,target_goals:null,source_quality_applicable:null},
       goals:original.goals.map(goal=>({...goal,covered:null})),calls:[],assertions:[]};
     flow.current.result.rows.push(partial);
-    await page.waitForFunction(()=>document.querySelector('tr[data-metric="execution"] td')?.textContent==="Nog niet beoordeeld");
+    await page.waitForFunction(()=>document.querySelector('tr[data-metric="execution"] td')?.textContent==="Awaiting evaluation");
     assert.equal(await page.locator('tr[data-metric="sources"] td').first().textContent(),"0/8");
     assert.equal(await page.locator('tr[data-metric="activities"] td').first().textContent(),"0");
     assert.equal(flow.current.progress.completed,0,"captured source evidence is not a completed grading count");
     flow.current.result.rows[0]={...original,status:"passed",native_run_id:"native-capture-one",source_complete:true,required_source_coverage:{...original.required_source_coverage,found:8}};
-    await page.waitForFunction(()=>document.querySelector('tr[data-metric="execution"] td')?.textContent==="Afgerond");
+    await page.waitForFunction(()=>document.querySelector('tr[data-metric="execution"] td')?.textContent==="Completed");
     assert.equal(await page.locator('tr[data-metric="sources"] td').first().textContent(),"8/8");
     assert.equal(flow.current.result.rows.length,1);
     assert.equal(flow.starts.length,0);
   }finally{await page.close();}
 });
-test("each Evals question deliberately starts its exact benchmark once before navigating", async () => {
-  const flow = await fixture({ pagePath: "/resultaten/" });
+test("Evals opens saved Benchmarks without submitting work", async () => {
+  const flow = await fixture({ pagePath: "/resultaten/", saved: true });
   const { page } = flow;
   try {
-    await page.locator(".eval-benchmark").first().waitFor();
-    assert.equal(await page.locator(".eval-benchmark").count(), 12);
-    assert.equal(await page.locator(".search-eval-card[open]").count(), 0);
+    await page.locator(".search-eval-card").first().waitFor();
+    assert.equal(await page.locator(".eval-benchmark").count(), 0);
+    await page.getByRole("link", { name: "Benchmark", exact: true }).click();
+    await page.locator(".benchmark-coverage").waitFor();
+    assert.equal(await page.locator("#benchmark-planner").isVisible(), false);
+    assert.deepEqual(flow.mutations, []);
     assert.equal(flow.starts.length, 0);
-    await page.locator("#eval-quality-indoor .eval-benchmark").click();
+  } finally { await page.close(); }
+});
+
+test("Run all displays the batch size and starts one deliberate retrieval run", async () => {
+  const flow = await fixture({ saved: true });
+  const { page } = flow;
+  try {
+    await page.locator(".benchmark-coverage").waitFor();
+    assert.deepEqual(flow.mutations, []);
+    assert.equal(await page.getByRole("button", { name: "Run all benchmarks", exact: true }).count(), 0);
+    await page.getByRole("button", { name: "New benchmark", exact: true }).click();
+    await page.getByLabel("Question", { exact: true }).selectOption({ label: "All questions" });
+    await page.locator("#plan-status").getByText(/18 questions.*180 executions/).waitFor();
+    assert.equal(flow.starts.length, 0);
+    assert.equal(await page.getByLabel("Mode", { exact: true }).isDisabled(), true);
+    await page.getByRole("button", { name: "Start benchmark", exact: true }).click();
     await page.waitForURL("**/benchmark/?run=run-one");
     await page.locator(".benchmark-coverage").waitFor();
     assert.equal(flow.starts.length, 1);
-    assert.equal(flow.starts[0].dataset, dataset);
-    assert.equal(flow.starts[0].case_id, "RAG26-03");
-    assert.equal(flow.starts[0].repeats, 2);
-    assert.equal(flow.starts[0].mode, "rag");
+    assert.deepEqual({ ...flow.starts[0], request_id: "id" }, { scope: "all", repeats: 2, request_id: "id" });
+    assert.equal(await page.locator("#history-question option").count(), 18);
+    await page.locator("#history-question").selectOption("regression-12-20261118:IND26-01");
+    assert.equal(await page.locator("#run-question").textContent(), questions[17].title);
     await page.reload();
     await page.locator(".benchmark-coverage").waitFor();
     assert.equal(flow.starts.length, 1);
-    await page.goBack();
-    assert.equal(flow.starts.length, 1);
-  } finally {
-    await page.close();
-  }
+  } finally { await page.close(); }
 });
-test("new complete-options Evals card starts its regression corpus with two repetitions and all variants", async () => {
-  const flow = await fixture({ pagePath: "/resultaten/" });
+test("saved whole-suite results show the leaders and let keyboard users open a question the demo missed", async () => {
+  const { page, starts } = await fixture({ savedAll: true, mobile: true });
   try {
-    const card = flow.page.locator("#eval-quality-complete-options");
-    await card.waitFor();
-    assert.equal(
-      await card.locator(".eval-card-title").textContent(),
-      questions[17].question,
-    );
-    await card.locator(".eval-benchmark").click();
-    await flow.page.waitForURL("**/benchmark/?run=run-one");
-    await flow.page.locator(".benchmark-coverage").waitFor();
-    assert.equal(flow.starts.length, 1);
-    assert.equal(flow.starts[0].dataset, "regression-12-20261118");
-    assert.equal(flow.starts[0].case_id, "IND26-01");
-    assert.equal(flow.starts[0].repeats, 2);
-    assert.equal(
-      await flow.page.locator(".benchmark-coverage>thead th").count(),
-      configurations.length + 1,
-    );
-    assert.equal(await flow.page.getByRole("tab").count(), 2);
-    await flow.page.reload();
-    await flow.page.locator(".benchmark-coverage").waitFor();
-    assert.equal(flow.starts.length, 1);
-  } finally {
-    await flow.page.close();
-  }
+    await page.locator(".benchmark-coverage").waitFor();
+    const leaderboard = page.getByRole("table", { name: "Source retrieval leaderboard" });
+    assert.equal(await leaderboard.count(), 1);
+    const leaders = leaderboard.getByRole("row").filter({ hasText: "Tied for best" });
+    assert.equal(await leaders.count(), 4);
+    assert.match(await leaders.first().textContent(), /18\/18 · 100%/);
+    const baseline = leaderboard.getByRole("row").filter({ hasText: "Current demo search" });
+    assert.match(await baseline.textContent(), /17\/18 · 94%/);
+    await baseline.getByRole("button", { name: "Guided search", exact: true }).press("Enter");
+    const missed = baseline.locator("xpath=following-sibling::tr[1]").getByRole("button", {
+      name: questions[17].title, exact: true,
+    });
+    await missed.press("Enter");
+    assert.equal(await page.locator("#run-question").textContent(), questions[17].title);
+    const coverage = page.getByRole("tabpanel").locator(".benchmark-coverage");
+    assert.equal(await coverage.locator("thead").first().getByRole("columnheader", { name: "Guided search", exact: true }).count(), 1);
+    assert.equal(await coverage.locator('[data-metric="method"]').getByRole("cell", { name: "Guided search", exact: true }).count(), 1);
+    assert.equal(await coverage.locator('[data-metric="filters"]').getByRole("cell", { name: "From the question when applicable", exact: true }).count(), 1);
+    assert.equal(await page.getByRole("tab", { name: "Run 2", exact: true }).getAttribute("aria-selected"), "true");
+    assert.equal(await page.evaluate(() => document.activeElement.id), "run-question");
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    await page.reload();
+    await leaderboard.waitFor();
+    assert.equal(starts.length, 0);
+  } finally { await page.close(); }
 });
 test("comparison properties are rows and repetitions remain separate accessible tabs", async () => {
   const { page } = await fixture({
@@ -546,7 +609,7 @@ test("comparison properties are rows and repetitions remain separate accessible 
     assert.deepEqual(
       await page.locator(".benchmark-coverage>thead th").allTextContents(),
       [
-        "Eigenschap",
+        "Metric",
         "Variant 1",
         "Variant 2",
         "Variant 3",
@@ -556,7 +619,7 @@ test("comparison properties are rows and repetitions remain separate accessible 
     );
     assert.equal(
       await page
-        .getByRole("tab", { name: "Herhaling 1", exact: true })
+        .getByRole("tab", { name: "Run 1", exact: true })
         .getAttribute("aria-selected"),
       "true",
     );
@@ -566,7 +629,7 @@ test("comparison properties are rows and repetitions remain separate accessible 
     assert.doesNotMatch(await source.innerText(), /5\/8/);
     assert.match(
       await page.locator('tr[data-metric="activities"]').innerText(),
-      /Opgehaalde activiteiten/,
+      /Activities retrieved/,
     );
     assert.equal(
       await page
@@ -577,29 +640,29 @@ test("comparison properties are rows and repetitions remain separate accessible 
     );
     assert.match(
       await page.locator('tr[data-metric="method"]').innerText(),
-      /Op woorden/,
+      /Keyword search/,
     );
     assert.match(
       await page.locator('tr[data-metric="selection"]').innerText(),
-      /3 bronsecties/,
+      /3 source sections/,
     );
     assert.equal(
       await page.locator('tr[data-metric="searches"] td').nth(3).textContent(),
-      "Bronsecties",
+      "Source sections",
     );
     assert.equal(
       await page.locator('tr[data-metric="storage"] td').nth(3).textContent(),
-      "Bestanden · activiteiten",
+      "Files · activities",
     );
     assert.equal(
       await page.locator('tr[data-metric="expansion"] td').nth(3).textContent(),
-      "Nee",
+      "No",
     );
     assert.equal(
       await page.locator('tr[data-metric="expansion"] td').last().textContent(),
-      "Ja",
+      "Yes",
     );
-    await page.getByRole("tab", { name: "Herhaling 2", exact: true }).click();
+    await page.getByRole("tab", { name: "Run 2", exact: true }).click();
     assert.match(
       await page.locator('tr[data-metric="sources"]').innerText(),
       /5\/8/,
@@ -616,7 +679,7 @@ test("comparison properties are rows and repetitions remain separate accessible 
       "2",
     );
     await page
-      .getByRole("button", { name: /Herhaling 2.*Variant 1.*5\/8/ })
+      .getByRole("button", { name: /Run 2.*Variant 1.*5\/8/ })
       .click();
     assert.equal(
       await page
@@ -627,7 +690,7 @@ test("comparison properties are rows and repetitions remain separate accessible 
     );
     assert.match(
       await page.locator(".benchmark-evidence").innerText(),
-      /Gevonden/,
+      /Found/,
     );
     assert.equal(await page.evaluate(() => window.injected === true), false);
   } finally {
@@ -645,37 +708,37 @@ test("query time includes query embedding while shared preparation and historica
     const timing = page.locator('tr[data-metric="timing"]');
     assert.equal(
       await timing.locator("th").textContent(),
-      "Zoektijd incl. query-embedding (ms)",
+      "Search time including query embedding (ms)",
     );
     assert.deepEqual(await timing.locator("td").allTextContents(), [
       "100",
-      "Onbekend",
-      "Onbekend",
-      "Onbekend",
-      "Onbekend",
+      "Unknown",
+      "Unknown",
+      "Unknown",
+      "Unknown",
     ]);
     assert.equal(
       await page
         .locator('tr[data-metric="preparation"] td')
         .first()
         .textContent(),
-      "5.000",
+      "5,000",
     );
     await page
-      .getByRole("button", { name: /Herhaling 1.*Variant 1.*3\/8/ })
+      .getByRole("button", { name: /Run 1.*Variant 1.*3\/8/ })
       .click();
     const detail = page.locator(".benchmark-evidence");
     assert.equal(
       await detail
-        .getByRole("row", { name: /^Rankingstijd \(ms\)/ })
+        .getByRole("row", { name: /^Ranking time \(ms\)/ })
         .locator("td")
         .first()
         .textContent(),
-      "4,609",
+      "4.609",
     );
     assert.equal(
       await detail
-        .getByRole("row", { name: /^Query-embedding \(ms\)/ })
+        .getByRole("row", { name: /^Query embedding \(ms\)/ })
         .locator("td")
         .first()
         .textContent(),
@@ -683,25 +746,25 @@ test("query time includes query embedding while shared preparation and historica
     );
     assert.equal(
       await detail
-        .getByRole("row", { name: /^Query-embedding uit cache/ })
+        .getByRole("row", { name: /^Query embedding from cache/ })
         .locator("td")
         .first()
         .textContent(),
-      "Nee",
+      "No",
     );
     assert.equal(
       await detail
-        .getByRole("row", { name: /^Model laden \(gedeeld, ms\)/ })
+        .getByRole("row", { name: /^Model loading \(shared, ms\)/ })
         .locator("td")
         .first()
         .textContent(),
-      "2.000",
+      "2,000",
     );
-    assert.doesNotMatch(await detail.innerText(), /Gemeten zoektijd/);
-    await page.getByRole("tab", { name: "Herhaling 2", exact: true }).click();
+    assert.doesNotMatch(await detail.innerText(), /Measured search time/);
+    await page.getByRole("tab", { name: "Run 2", exact: true }).click();
     assert.equal(
       await page.locator('tr[data-metric="timing"] td').first().textContent(),
-      "Onbekend",
+      "Unknown",
     );
     assert.equal(
       await page.locator('tr[data-metric="preparation"]').count(),
@@ -719,10 +782,10 @@ test("configured third repetition supports arrow and home/end keyboard navigatio
   });
   const { page } = flow;
   try {
-    const first = page.getByRole("tab", { name: "Herhaling 1", exact: true });
+    const first = page.getByRole("tab", { name: "Run 1", exact: true });
     await first.focus();
     await page.keyboard.press("End");
-    const third = page.getByRole("tab", { name: "Herhaling 3", exact: true });
+    const third = page.getByRole("tab", { name: "Run 3", exact: true });
     assert.equal(await third.getAttribute("aria-selected"), "true");
     assert.equal(
       await third.evaluate((node) => document.activeElement === node),
@@ -750,26 +813,26 @@ test("a partial run distinguishes a proven failed attempt from never-executed va
     const status = page.locator('tr[data-metric="execution"]');
     await status.waitFor();
     assert.equal(
-      await status.getByText("Uitvoeringsfout", { exact: true }).count(),
+      await status.getByText("Execution error", { exact: true }).count(),
       1,
     );
-    assert.equal(await status.locator("td").first().textContent(), "Afgerond");
+    assert.equal(await status.locator("td").first().textContent(), "Completed");
     assert.equal(
       await page
         .locator('tr[data-metric="activities"] td')
         .last()
         .textContent(),
-      "Onbekend",
+      "Unknown",
     );
     assert.equal(
       await page.locator('tr[data-metric="sources"] td').last().textContent(),
       "—",
     );
-    await page.getByRole("tab", { name: "Herhaling 2", exact: true }).click();
+    await page.getByRole("tab", { name: "Run 2", exact: true }).click();
     assert.equal(
       await page
         .locator('tr[data-metric="execution"]')
-        .getByText("Niet uitgevoerd", { exact: true })
+        .getByText("Not run", { exact: true })
         .count(),
       2,
     );
@@ -788,6 +851,7 @@ test("a lost start response retries the same request id instead of creating a se
   const flow = await fixture({ uncertain: true });
   const { page } = flow;
   try {
+    await page.getByRole("button", { name: "New benchmark", exact: true }).click();
     await page
       .getByRole("button", { name: "Start benchmark", exact: true })
       .click();
@@ -827,7 +891,7 @@ test("mobile keeps the page bounded while all variant columns can be panned", as
     );
     await page.locator(".benchmark-coverage-value").first().click();
     const close = page.getByRole("button", {
-      name: "Sluit broncontrole",
+      name: "Close source check",
       exact: true,
     });
     const bounds = await close.boundingBox();
@@ -874,13 +938,13 @@ test("mobile keeps the page bounded while all variant columns can be panned", as
     );
     await close.click();
     await page
-      .getByRole("button", { name: "Benchmark wijzigen", exact: true })
+      .getByRole("button", { name: "New benchmark", exact: true })
       .click();
-    await page.getByLabel("Vraag", { exact: true }).focus();
+    await page.getByLabel("Question", { exact: true }).focus();
     await page.keyboard.press("Tab");
     assert.equal(
       await page
-        .getByLabel("Onderdeel", { exact: true })
+        .getByLabel("Mode", { exact: true })
         .evaluate((node) => document.activeElement === node),
       true,
     );
@@ -901,14 +965,14 @@ test("stop and terminal handoff retain the selected question and never start ano
       .click();
     await page
       .locator("#run-status")
-      .getByText(/Gestopt/)
+      .getByText(/Cancelled/)
       .waitFor();
     assert.equal(flow.cancelled, true);
     await page
-      .getByRole("button", { name: "Bespreek in Codex", exact: true })
+      .getByRole("button", { name: "Discuss in Codex", exact: true })
       .click();
     await page
-      .getByText("Terminalcommando gekopieerd.", { exact: true })
+      .getByText("Terminal command copied.", { exact: true })
       .waitFor();
     assert.match(
       await page.evaluate(() => window.copiedHandoff),
@@ -918,4 +982,26 @@ test("stop and terminal handoff retain the selected question and never start ano
   } finally {
     await page.close();
   }
+});
+
+test("the planner hides saved runs and can return to benchmark home while a run updates", async () => {
+  const flow = await fixture({ saved: true, running: true, pagePath: "/benchmark/?run=run-one" });
+  try {
+    await flow.page.locator(".benchmark-coverage").waitFor();
+    await flow.page.getByRole("button", { name: "New benchmark", exact: true }).click();
+    assert.equal(await flow.page.locator("#benchmark-history").isVisible(), false);
+    flow.current.status = "completed";
+    await flow.page.waitForFunction(() =>
+      document.querySelector("#benchmark-run").selectedOptions[0]?.textContent.endsWith("Completed"),
+    );
+    assert.equal(await flow.page.locator("#benchmark-planner").isVisible(), true);
+    assert.equal(await flow.page.locator("#benchmark-results").isVisible(), false);
+    assert.equal(await flow.page.locator("#benchmark-history").isVisible(), false);
+    await flow.page.getByRole("link", { name: "Back to saved runs" }).press("Enter");
+    await flow.page.waitForURL("**/benchmark/");
+    await flow.page.locator("#benchmark-history").waitFor();
+    await flow.page.locator(".benchmark-coverage").waitFor();
+    assert.equal(await flow.page.locator("#benchmark-planner").isVisible(), false);
+    assert.equal(flow.starts.length, 0);
+  } finally { await flow.page.close(); }
 });

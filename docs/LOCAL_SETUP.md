@@ -25,7 +25,7 @@ env -u OPENAI_API_KEY -u COA_OPENAI_API_KEY_FILE -u COA_DEMO_BUDGET_FILE \
   COA_DISABLE_DOTENV=1 cargo run --locked
 ```
 
-Open **http://127.0.0.1:8766/** when the server is ready. You can read the twelve fictional sources, technical explanation and saved results; new answers are unavailable. Do not start local evaluation jobs as part of this preview. The first launch builds Rust and downloads approximately 235 MB of MiniLM files to `.model-cache/` in the working directory. Later launches reuse them. Keep the terminal open; **Ctrl+C** stops the server.
+Open **http://127.0.0.1:8766/** when the server is ready. You can read the twelve fictional sources, technical explanation and saved results; new answers are unavailable. See [browser evals](../evals/README.md#run-retrieval-evals-in-the-browser) for running local retrieval tests. The first launch builds Rust and downloads approximately 235 MB of MiniLM files to `.model-cache/` in the working directory. Later launches reuse them. Keep the terminal open; **Ctrl+C** stops the server.
 
 ## Enable new answers with an approved limit
 

@@ -9,12 +9,12 @@
   }
   try {
     const response = await fetch('/assets/results.json', {cache: 'no-store'});
-    if (!response.ok) throw new Error('De opgeslagen resultaten konden niet worden geladen.');
+    if (!response.ok) throw new Error('Could not load the saved results.');
     const data = await response.json();
-    if (data.schema_version !== 1 || data.questions.length !== 10 || data.documents.length !== 10 || data.models.length !== 2 || data.method !== 'dense') throw new Error('De resultaten horen niet bij deze meting.');
+    if (data.schema_version !== 1 || data.questions.length !== 10 || data.documents.length !== 10 || data.models.length !== 2 || data.method !== 'dense') throw new Error('The results do not match this comparison.');
     function sourcePiece(key, className, rank) {
       const source = data.sources[key];
-      if (!source) throw new Error('Een bronstukje ontbreekt.');
+      if (!source) throw new Error('A source passage is missing.');
       const piece = el('article', null, className);
       piece.append(el('p', (rank ? rank + '. ' : '') + source.source_title + ' · ' + source.heading, 'source-title'));
       piece.append(el('p', source.text, 'source-text'));
@@ -50,22 +50,22 @@
       button.setAttribute('aria-expanded', 'true');
       const panel = el('section', null, 'run-panel'); panel.id = button.getAttribute('aria-controls');
       const toolbar = el('div', null, 'run-toolbar');
-      toolbar.append(el('h3', 'Herhaling ' + run.trial + ' · zoekacties'));
-      const close = el('button', 'Sluit details'); close.type = 'button';
+      toolbar.append(el('h3', 'Run ' + run.trial + ' · searches'));
+      const close = el('button', 'Close details'); close.type = 'button';
       close.addEventListener('click', () => closeRun(true)); toolbar.append(close); panel.append(toolbar);
-      if (run.first_complete && run.first_complete < run.actions) panel.append(el('p', 'Verwachte bronnen compleet na zoekactie ' + run.first_complete + '; totaal ' + run.actions + ' uitgevoerd.', 'site-caption'));
+      if (run.first_complete && run.first_complete < run.actions) panel.append(el('p', 'Expected sources complete after search ' + run.first_complete + '. Total searches: ' + run.actions + '.', 'site-caption'));
       const expected = new Set(question.alternatives.flat());
       const steps = el('ol', null, 'search-steps');
       run.calls.forEach(call => {
-        const step = el('li'); step.append(el('h4', 'Zoekactie ' + call.index), el('p', call.query, 'search-query'));
+        const step = el('li'); step.append(el('h4', 'Search ' + call.index), el('p', call.query, 'search-query'));
         const hits = el('div', null, 'hit-list');
         call.hits.forEach((key, index) => {
           const isExpected = expected.has(key);
           const hit = sourcePiece(key, 'hit' + (isExpected ? ' expected' : ''), index + 1);
-          if (isExpected) hit.prepend(el('p', 'Verwacht bronstukje', 'expected-label'));
+          if (isExpected) hit.prepend(el('p', 'Expected source passage', 'expected-label'));
           hits.append(hit);
         });
-        if (!call.hits.length) hits.append(el('p', 'Geen bronstukjes gevonden.', 'site-caption'));
+        if (!call.hits.length) hits.append(el('p', 'No source passages found.', 'site-caption'));
         step.append(hits); steps.append(step);
       });
       panel.append(steps); body.append(panel);
@@ -79,25 +79,25 @@
         details.open = question.id === openId;
         details.append(el('summary', question.question));
         const body = el('div', null, 'question-body');
-        body.append(el('p', 'Deze bronstukjes verwachten we', 'expected-heading'));
-        if (question.alternatives.length > 1) body.append(el('p', 'Eén volledige optie hieronder is voldoende. Tijd en locatie moeten bij dezelfde activiteit horen.', 'site-caption'));
+        body.append(el('p', 'Expected source passages', 'expected-heading'));
+        if (question.alternatives.length > 1) body.append(el('p', 'One complete option below is sufficient. The time and location must refer to the same activity.', 'site-caption'));
         question.alternatives.forEach((option, index) => {
           const group = el('div', null, 'expected-group');
-          if (question.alternatives.length > 1) group.append(el('p', 'Optie ' + (index + 1)));
+          if (question.alternatives.length > 1) group.append(el('p', 'Option ' + (index + 1)));
           const pieces = el('div', null, 'expected-pieces');
           option.forEach(key => pieces.append(sourcePiece(key, 'expected-piece')));
           group.append(pieces); body.append(group);
         });
         const table = el('table', null, 'trial-table');
         const head = el('thead'), header = el('tr');
-        ['Uitvoering', 'Zoekacties'].forEach(text => header.append(el('th', text))); head.append(header); table.append(head);
+        ['Run', 'Searches'].forEach(text => header.append(el('th', text))); head.append(header); table.append(head);
         const rows = el('tbody');
         const runs = question.runs.filter(run => run.model === modelId).sort((a, b) => a.trial - b.trial);
-        if (runs.length !== 3) throw new Error('Een herhaling ontbreekt.');
+        if (runs.length !== 3) throw new Error('A repetition is missing.');
         runs.forEach(run => {
-          const row = el('tr'); row.append(el('td', 'Herhaling ' + run.trial));
+          const row = el('tr'); row.append(el('td', 'Run ' + run.trial));
           const cell = el('td');
-          const label = run.actions + (run.actions === 1 ? ' zoekactie' : ' zoekacties') + (run.complete ? '' : ' · bronnen ontbreken');
+          const label = run.actions + (run.actions === 1 ? ' search' : ' searches') + (run.complete ? '' : ' · sources missing');
           const button = el('button', label); button.type = 'button'; button.setAttribute('aria-expanded', 'false'); button.setAttribute('aria-controls', 'run-' + question.id + '-' + run.trial);
           button.addEventListener('click', () => showRun(question, run, button, body));
           cell.append(button); row.append(cell); rows.append(row);
@@ -111,7 +111,7 @@
     });
     renderQuestions(); byId('load-status').hidden = true; byId('results-app').hidden = false;
   } catch (error) {
-    byId('load-status').textContent = error.message || 'Resultaten konden niet worden geladen.';
+    byId('load-status').textContent = error.message || 'Could not load results.';
     byId('load-status').className = 'error-message';
   }
 })();

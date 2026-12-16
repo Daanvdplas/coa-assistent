@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import * as model from "../../../static/site/benchmark-model.js";
 import {
   outcome,
@@ -26,8 +27,8 @@ const row = (config, status, covered, extra = {}) => ({
 });
 
 test("failed runs are execution errors rather than source-quality misses", () => {
-  assert.equal(executionStatus("failed"), "Uitvoeringsfout");
-  assert.equal(executionStatus("cancelling"), "Stoppen…");
+  assert.equal(executionStatus("failed"), "Execution error");
+  assert.equal(executionStatus("cancelling"), "Stopping…");
 });
 test("captured sources remain inspectable before grading without a quality or speed verdict",()=>{
   const partial=row("a","retrieved_ungraded",2,{
@@ -35,8 +36,8 @@ test("captured sources remain inspectable before grading without a quality or sp
     required_source_coverage:{found:0,total:8,unit:"sections"},
   });
   assert.equal(outcome(partial),"retrieved_ungraded");
-  assert.equal(executionStatus(partial.status),"Nog niet beoordeeld");
-  assert.equal(metricText(partial),"Nog niet beoordeeld");
+  assert.equal(executionStatus(partial.status),"Awaiting evaluation");
+  assert.equal(metricText(partial),"Awaiting evaluation");
   assert.equal(model.sourceCoverageText(partial),"0/8");
   assert.equal(model.eligibleMean([{...partial,retrieval_ms:3}],"retrieval_ms",1),null);
 });
@@ -72,7 +73,7 @@ test("summaries retain all repetitions and separate failures from execution erro
   assert.equal(result.error, 1);
   assert.equal(result.total, 3);
   assert.equal(metricText(row("a", "failed", 1)), "1/2");
-  assert.equal(metricText(row("a", "error", 2)), "Uitvoeringsfout");
+  assert.equal(metricText(row("a", "error", 2)), "Execution error");
 });
 
 test("required source sections never use evidence-goal counts as source counts", () => {
@@ -91,7 +92,7 @@ test("required source sections never use evidence-goal counts as source counts",
         metrics: { covered_goals: 5, target_goals: 10 },
       }),
     ),
-    "Onbekend",
+    "Unknown",
   );
   assert.equal(
     model.sourceCoverageText(
@@ -99,7 +100,7 @@ test("required source sections never use evidence-goal counts as source counts",
         required_source_coverage: { found: 8, total: 8, unit: "sections" },
       }),
     ),
-    "Uitvoeringsfout",
+    "Execution error",
   );
 });
 
@@ -195,7 +196,7 @@ test("assistant full-context coverage cannot override failed execution and prove
     answer_quality: "not_assessed",
   });
   assert.equal(outcome(assistant), "failed");
-  assert.equal(metricText(assistant), "1/2 controles");
+  assert.equal(metricText(assistant), "1/2 checks");
 });
 test("the current corpus choice includes its extra regression set", () => {
   assert.equal(typeof model.selectedDatasets, "function");
@@ -247,4 +248,65 @@ test("speed averages require the whole selected set to be correct and complete",
     ),
     null,
   );
+});
+
+test("evaluation pages identify their interface as English", () => {
+  const evals = readFileSync(new URL("../site/results.html", import.meta.url), "utf8");
+  const benchmark = readFileSync(new URL("../../../static/site/benchmark.html", import.meta.url), "utf8");
+  assert.match(evals, /<html lang="en">/);
+  assert.match(evals, />View previous results</);
+  assert.match(benchmark, /<html lang="en">/);
+});
+
+test("retrieval leaderboard scores each planned question once, requiring complete sources on every repeat", () => {
+  const questions = [
+    { dataset: "development", case_id: "P01" },
+    { dataset: "regression", case_id: "P01" },
+  ];
+  const configurations = [
+    { id: "a" },
+    { id: "b" },
+    { id: "guided", configuration: { retrieval_policy: "guided-rag-v5" } },
+    { id: "partial" },
+  ];
+  const groups = questions.map(({ dataset }) => ({
+    id: "quality:" + dataset, dataset, suite: "quality", configurations,
+  }));
+  const proof = (found) => ({
+    found, total: 2, unit: "sections", applicable: true,
+  });
+  const resultRows = questions.flatMap((question, index) =>
+    configurations.flatMap(({ id }) =>
+      [1, 2].map((repeat) => row(id, "passed", 2, {
+        ...question,
+        group_id: groups[index].id,
+        repeat,
+        required_source_coverage: proof(id === "guided" && index === 1 && repeat === 2 ? 1 : 2),
+        ...(id === "partial" && index === 1 ? { status: "error" } : {}),
+      })),
+    ),
+  );
+  const run = {
+    status: "completed",
+    plan: { scope: "all", mode: "rag", questions: [...questions, questions[0]], groups, selection: { repeats: 2 } },
+    result: { rows: [...resultRows, { ...resultRows[0], case_id: "P02" }] },
+  };
+
+  assert.equal(typeof model.retrievalLeaderboard, "function");
+  const entries = model.retrievalLeaderboard(run);
+  assert.deepEqual(entries.map(({ config, passed, assessed, leader, baseline }) => [
+    config.id, passed, assessed, leader, baseline,
+  ]), [
+    ["a", 2, 2, true, false],
+    ["b", 2, 2, true, false],
+    ["guided", 1, 2, false, true],
+    ["partial", 1, 1, false, false],
+  ]);
+  assert.deepEqual(entries[2].questions.map(({ question, status }) => [
+    question.dataset, status,
+  ]), [
+    ["development", "passed"],
+    ["regression", "failed"],
+  ]);
+  assert.equal(entries[3].questions[1].status, "error");
 });
