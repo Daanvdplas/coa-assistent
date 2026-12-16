@@ -153,6 +153,7 @@ pub fn run(plan: &ExperimentPlan, options: &RunOptions) -> Result<RunSummary, St
                     config: config.config.clone(),
                     request_filters: filters.clone(),
                     query_inputs_sha256: plan.query_inputs_sha256.clone(),
+                    retrieval_policy: None,
                     execution_kind: ExecutionKind::LocalMeasured,
                     execution_status: ExecutionStatus::Failed,
                     dataset: plan.dataset.clone(),

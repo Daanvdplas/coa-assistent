@@ -3,7 +3,9 @@ import {
   executionStatus,
   sourceCoverageText,
   questionStartRequest,
-} from "./benchmark-model.js?v=20261203-english";
+  retrievalLeaderboard,
+  isGuidedSearch,
+} from "./benchmark-model.js?v=20261215-leaderboard";
 const byId = (id) => document.getElementById(id);
 const allQuestions = "__all__";
 const state = {
@@ -343,7 +345,8 @@ function pollRun() {
     }
   }, 1000);
 }
-function variantLabel(config) {
+function variantLabel(config, suite) {
+  if (isGuidedSearch(config.configuration)) return "Guided search";
   if (
     config.label &&
     !config.configuration?.top_k &&
@@ -352,6 +355,8 @@ function variantLabel(config) {
     return config.label;
   const value = config.configuration || {},
     name = (items, id) => items?.find((item) => item.id === id)?.label || id;
+  const encoder = value.embedding_model ||
+    state.catalog.suites?.find((item) => item.id === suite)?.embedding_model;
   const expanded =
     value.selection === "activity_expansion" ||
     value.context_mode === "activity_expand";
@@ -363,7 +368,7 @@ function variantLabel(config) {
   return [
     name(state.catalog.methods, value.method),
     value.method !== "bm25" &&
-      name(state.catalog.embedding_models, value.embedding_model),
+      name(state.catalog.embedding_models, encoder),
     name(state.catalog.profiles, value.profile),
     limit,
     value.apply_filters ? "Filters from the question" : "",
@@ -394,7 +399,6 @@ function columnsFor(run) {
         config,
         configurationId: config.id,
         run,
-        label: variantLabel(config),
       })),
     );
 }
@@ -406,6 +410,7 @@ function coverageState(row) {
 function variantSettings(column, row) {
   const value = column.config.configuration || {},
     profile = String(value.profile || "");
+  const guided = isGuidedSearch(value);
   const name = (items, id) =>
     items?.find((item) => item.id === id)?.label || id;
   const wordSearch = ["bm25", "keyword_overlap"].includes(value.method);
@@ -416,7 +421,7 @@ function variantSettings(column, row) {
       ?.embedding_model ||
     state.catalog.default_embedding_model;
   return {
-    method: name(state.catalog.methods, value.method) || "Unknown",
+    method: guided ? "Guided search" : name(state.catalog.methods, value.method) || "Unknown",
     model: wordSearch
       ? "Unused"
       : encoder
@@ -441,7 +446,7 @@ function variantSettings(column, row) {
       value.context_mode === "activity_expand"
         ? "Yes"
         : "No",
-    filters: value.apply_filters ? "From the question" : "No",
+    filters: guided ? "From the question when applicable" : value.apply_filters ? "From the question" : "No",
   };
 }
 function executionFor(row, column) {
@@ -498,13 +503,118 @@ function chooseRepeat(repeat, focus = true) {
       }),
     );
 }
+
+function openScoredQuestion(entry, { question, group, repeat }) {
+  state.viewQuestion = question;
+  state.repeat = repeat;
+  state.selected = group ? group + ":" + entry.config.id + ":" + repeat : null;
+  byId("history-question").value = question.dataset + ":" + question.case_id;
+  renderRun();
+  queueMicrotask(() => byId("run-question").focus());
+}
+
+function leaderboardQuestions(entry, baseline) {
+  const list = el("ul", null, "benchmark-scored-questions");
+  const statuses = {
+    passed: "Complete",
+    failed: "Sources missing",
+    unknown: "Unscored",
+    error: "Execution error",
+  };
+  const demoStatuses = {
+    passed: "Demo search passed",
+    failed: "Demo search missed sources",
+    unknown: "Demo search unscored",
+    error: "Demo search execution error",
+  };
+  for (const [index, item] of entry.questions.entries()) {
+    const demo = !entry.baseline && baseline?.questions[index].status;
+    if (item.status === "passed" && demo !== "failed") continue;
+    const action = button(item.question.title || item.question.question, () => {
+      openScoredQuestion(entry, item);
+    });
+    const stateLabel = [statuses[item.status], demoStatuses[demo]].filter(Boolean).join(" · ");
+    const row = el("li");
+    row.append(action, el("span", stateLabel, "site-caption"));
+    list.append(row);
+  }
+  return list.childElementCount
+    ? list
+    : el("p", "All questions passed.", "site-caption");
+}
+
+function renderLeaderboard(run) {
+  if (state.leaderboardRun === run) return;
+  state.leaderboardRun = run;
+  const container = byId("benchmark-leaderboard");
+  const entries = retrievalLeaderboard(run);
+  container.hidden = !entries.length;
+  container.replaceChildren();
+  if (!entries.length) return;
+  const title = el("h2", "Source retrieval leaderboard");
+  title.id = "leaderboard-title";
+  const rule = el("p", "A question passes when every repetition finds all required source sections.", "site-caption");
+  const view = table(["Setting", "Questions passed"], "benchmark-score-table");
+  view.table.setAttribute("aria-labelledby", title.id);
+  const baseline = entries.find((entry) => entry.baseline);
+  const leaderCount = entries.filter((entry) => entry.leader).length;
+  const detail = el("tr", null, "benchmark-score-details");
+  const detailCell = el("td");
+  detailCell.colSpan = 2;
+  detail.append(detailCell);
+  let expanded;
+  for (const entry of entries) {
+    const row = el("tr");
+    const setting = el("th");
+    setting.scope = "row";
+    const name = variantLabel(entry.config, entry.suite);
+    const action = button(name, () => {
+      detail.remove();
+      expanded?.setAttribute("aria-expanded", "false");
+      if (expanded === action) {
+        expanded = null;
+        return;
+      }
+      expanded = action;
+      action.setAttribute("aria-expanded", "true");
+      detailCell.replaceChildren(leaderboardQuestions(entry, baseline));
+      row.after(detail);
+    }, "benchmark-setting-button");
+    const marker = el("span", null, "benchmark-setting-marker");
+    marker.setAttribute("aria-hidden", "true");
+    action.prepend(marker);
+    action.setAttribute("aria-expanded", "false");
+    setting.append(action);
+    const tags = [];
+    if (entry.baseline)
+      tags.push(
+        entry.config.configuration.retrieval_policy === state.catalog.current_demo_retrieval_policy
+          ? "Current demo search"
+          : "Demo search at time of run",
+        "One search per question",
+      );
+    if (entry.leader) {
+      tags.push(leaderCount > 1 ? "Tied for best" : "Best in this run");
+      row.dataset.leader = "true";
+    }
+    if (tags.length) setting.append(el("span", tags.join(" · "), "site-caption benchmark-setting-note"));
+    const total = entry.questions.length;
+    const score = entry.assessed === total
+      ? `${entry.passed}/${total} · ${Math.round(entry.passed / total * 100)}%`
+      : `${total - entry.assessed} unscored`;
+    row.append(setting, el("td", score));
+    view.body.append(row);
+  }
+  container.append(title, rule, view.table);
+}
+
 function renderRun() {
   const run = state.run;
   if (!run) return;
   const question = state.viewQuestion || questionForRun(run),
     columns = columnsFor(run).map((column, index) => ({
       ...column,
-      label: "Variant " + (index + 1),
+      label: isGuidedSearch(column.config.configuration) ? "Guided search" : "Variant " + (index + 1),
     })),
     repeats = run.plan.selection.repeats;
   state.repeat = Math.min(Math.max(state.repeat || 1, 1), repeats);
@@ -518,6 +628,7 @@ function renderRun() {
         ?.scrollLeft || 0,
     top = window.scrollY;
   byId("benchmark-results").hidden = false;
+  renderLeaderboard(run);
   byId("run-question").textContent = question.title || question.question;
   byId("run-context").textContent =
     (runMode(run) === "assistant" ? "COA Assistent" : "Source retrieval") +

@@ -118,6 +118,8 @@ pub struct RetrievalRecord {
     pub config: RunConfig,
     pub request_filters: QueryFilters,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retrieval_policy: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub query_inputs_sha256: Option<String>,
     pub execution_kind: ExecutionKind,
     pub execution_status: ExecutionStatus,

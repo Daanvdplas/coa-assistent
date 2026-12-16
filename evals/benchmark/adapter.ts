@@ -309,7 +309,7 @@ export function questionPlan(input: unknown): Plan {
       suites: ["quality", "browser"],
       profiles,
       repeats: value.repeats ?? 2,
-    });
+    }, true);
     return { ...planned, scope: "all", questions: currentQuestions(), can_start: planned.totals.blocked === 0 };
   }
   if (Object.keys(value).some(key => !["dataset", "case_id", "repeats", "mode", "authorization"].includes(key))) throw Error("Unknown question setting.");
@@ -455,6 +455,7 @@ function config(vars: Variables): Record<string, unknown> {
     "mmr_lambda",
     "payload_mode",
     "embedding_model",
+    "retrieval_policy",
     "arm",
   ];
   const result = Object.fromEntries(
@@ -470,6 +471,7 @@ function configurationId(vars: Variables) {
   return digest(JSON.stringify(config(vars))).slice(0, 20);
 }
 function configLabel(c: Record<string, unknown>) {
+  if (c.retrieval_policy) return "Guided search";
   if (c.arm) return arms.find((a) => a.id === c.arm)?.label || String(c.arm);
   return [
     methods.find((m) => m.id === c.method)?.label || c.method,
@@ -485,7 +487,7 @@ function configLabel(c: Record<string, unknown>) {
     .filter(Boolean)
     .join(" · ");
 }
-function testsFor(s: Suite, dataset: string, sel: Selection): CanonicalCase[] {
+function testsFor(s: Suite, dataset: string, sel: Selection, includeGuided = false): CanonicalCase[] {
   if (!s.datasets.includes(dataset)) return [];
   if(s.id==="assistant-rig") return inputs(dataset).flatMap(row=>(sel.methods.length?sel.methods:["dense","bm25"]).filter(method=>["dense","bm25"].includes(method)).map(method=>({vars:{...row,mode:"responses_rig",model:"gpt-6.1-sol",method,profile:"documents_sections",top_k:3},metadata:{}}))).filter(test=>!sel.case_ids.length||sel.case_ids.includes(test.vars.case_id));
   if (s.id === "assistant") {
@@ -551,7 +553,15 @@ function testsFor(s: Suite, dataset: string, sel: Selection): CanonicalCase[] {
                   }).tests,
               )
             : [];
-        return [...standard, ...matchedE5];
+        const guided = includeGuided ? canonical.buildConfig({
+          COA_PROMPTFOO_SUITE: "browser",
+          COA_PROMPTFOO_EVAL_ID: row.id,
+          COA_PROMPTFOO_DATASET: dataset,
+          COA_PROMPTFOO_METHODS: "hybrid_weighted",
+          COA_PROMPTFOO_EMBEDDING_MODEL: "minilm-multilingual",
+          COA_PROMPTFOO_BROWSER_PRESET: "guided",
+        }).tests : [];
+        return [...standard, ...matchedE5, ...guided];
       })
       .filter(
         (test) =>
@@ -635,14 +645,14 @@ function identity(s: Suite, dataset: string, tests: CanonicalCase[]) {
       s.id === "models" ? "fixed-interleaved-model-protocol" : "canonical-v1",
   };
 }
-export function plan(input: unknown): Plan {
+export function plan(input: unknown, includeGuided = false): Plan {
   const sel = selection(input),
     groups: Group[] = [];
   for (const sid of sel.suites) {
     const s = suites.find((s) => s.id === sid)!;
     for (const dataset of sel.datasets) {
       if (!s.datasets.includes(dataset)) continue;
-      const tests = testsFor(s, dataset, sel);
+      const tests = testsFor(s, dataset, sel, includeGuided);
       if (!tests.length) continue;
       const configurations = [
         ...new Map(
@@ -1128,6 +1138,7 @@ export async function projectQuestionBatchResults(
     const record=nativeRecords[key];
     if(!record||typeof record.batch_id!=="string"||!record.batch_id.startsWith(context.execution_id+"-native-")||record.run_id!==record.batch_id+"--"+key||
       record.question!==test.vars.question||record.case_id!==test.vars.case_id||record.dataset?.corpus_sha256!==context.corpus_sha256||record.dataset?.as_of!==context.as_of||
+      record.retrieval_policy!==test.vars.retrieval_policy||
       !isDeepStrictEqual(config({...test.vars,...record.config?.retrieval,profile:record.config?.profile}),config(test.vars)))
       throw Error("De bronuitvoering wijkt af van het vastgelegde benchmarkplan.");
     byNativeId.set(record.run_id,{test,record});
@@ -1158,7 +1169,8 @@ async function questionBatch(
   groups: Group[], sel: Selection, output: string, progress: Progress,
   checkpoint: () => void, executor: Executor, partPrefix = "batch",
 ) {
-  const tests = groups.flatMap(group=>testsFor(suites.find(suite=>suite.id===group.suite)!,group.dataset,sel).map(test=>({
+  const tests = groups.flatMap(group=>testsFor(suites.find(suite=>suite.id===group.suite)!,group.dataset,sel,
+    group.configurations.some(setting=>setting.configuration.retrieval_policy)).map(test=>({
     ...test,metadata:{...test.metadata,benchmark_group_id:group.id,benchmark_request_id:requestKey(test.vars)},
   })));
   const first=tests[0].vars;

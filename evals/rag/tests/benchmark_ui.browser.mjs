@@ -116,6 +116,7 @@ const catalog = {
     { id: "documents_activities", label: "Files · activities" },
   ],
   embedding_models: [],
+  current_demo_retrieval_policy: "guided-rag-v5",
   limits: { max_repeats: 3 },
   default_repeats: 2,
 };
@@ -278,6 +279,7 @@ async function fixture({
   pagePath = "/benchmark/",
   saved = false,
   mobile = false,
+  savedAll = false,
   uncertain = false,
   running = false,
   repeats = 2,
@@ -304,6 +306,42 @@ async function fixture({
       : null,
     firstLost = uncertain,
     cancelled = false;
+  if (savedAll) {
+    current = runFor({ scope: "all", repeats });
+    const guided = {
+      id: "guided",
+      label: "Guided search",
+      configuration: {
+        retrieval_policy: "guided-rag-v5",
+        method: "hybrid_weighted",
+        profile: "documents_sections",
+        top_k: 3,
+        selection: "activity_expansion",
+        apply_filters: false,
+      },
+    };
+    current.groups = current.groups.map((group) => ({
+      ...group,
+      configurations: [...group.configurations, guided],
+    }));
+    current.plan.groups = current.groups;
+    current.result.rows = questions.flatMap(({ dataset, case_id }) => {
+      const { result } = runFor({ dataset, case_id, repeats });
+      return [...result.rows, ...result.rows
+        .filter((row) => row.configuration_id === "dense-3")
+        .map((row) => ({
+          ...row,
+          configuration_id: "guided",
+          configuration: guided.configuration,
+          required_source_coverage: {
+            ...row.required_source_coverage,
+            found: case_id === "IND26-01" && row.repeat === 2 ? 7 : 8,
+          },
+        }))];
+    });
+    current.status = "completed";
+    current.progress = { completed: current.result.rows.length, total: current.result.rows.length };
+  }
   if (current && running) current.status = "running";
   if (current && nativeCapture) {
     current.status = "running";
@@ -530,6 +568,35 @@ test("Run all displays the batch size and starts one deliberate retrieval run", 
     await page.reload();
     await page.locator(".benchmark-coverage").waitFor();
     assert.equal(flow.starts.length, 1);
+  } finally { await page.close(); }
+});
+test("saved whole-suite results show the leaders and let keyboard users open a question the demo missed", async () => {
+  const { page, starts } = await fixture({ savedAll: true, mobile: true });
+  try {
+    await page.locator(".benchmark-coverage").waitFor();
+    const leaderboard = page.getByRole("table", { name: "Source retrieval leaderboard" });
+    assert.equal(await leaderboard.count(), 1);
+    const leaders = leaderboard.getByRole("row").filter({ hasText: "Tied for best" });
+    assert.equal(await leaders.count(), 4);
+    assert.match(await leaders.first().textContent(), /18\/18 · 100%/);
+    const baseline = leaderboard.getByRole("row").filter({ hasText: "Current demo search" });
+    assert.match(await baseline.textContent(), /17\/18 · 94%/);
+    await baseline.getByRole("button", { name: "Guided search", exact: true }).press("Enter");
+    const missed = baseline.locator("xpath=following-sibling::tr[1]").getByRole("button", {
+      name: questions[17].title, exact: true,
+    });
+    await missed.press("Enter");
+    assert.equal(await page.locator("#run-question").textContent(), questions[17].title);
+    const coverage = page.getByRole("tabpanel").locator(".benchmark-coverage");
+    assert.equal(await coverage.locator("thead").first().getByRole("columnheader", { name: "Guided search", exact: true }).count(), 1);
+    assert.equal(await coverage.locator('[data-metric="method"]').getByRole("cell", { name: "Guided search", exact: true }).count(), 1);
+    assert.equal(await coverage.locator('[data-metric="filters"]').getByRole("cell", { name: "From the question when applicable", exact: true }).count(), 1);
+    assert.equal(await page.getByRole("tab", { name: "Run 2", exact: true }).getAttribute("aria-selected"), "true");
+    assert.equal(await page.evaluate(() => document.activeElement.id), "run-question");
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    await page.reload();
+    await leaderboard.waitFor();
+    assert.equal(starts.length, 0);
   } finally { await page.close(); }
 });
 test("comparison properties are rows and repetitions remain separate accessible tabs", async () => {

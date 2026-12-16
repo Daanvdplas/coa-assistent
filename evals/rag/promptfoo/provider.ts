@@ -298,6 +298,8 @@ export function requestKey(variables: Partial<Variables>): string {
   }
   selected.filters = variables.filters ?? {};
   const embedding = browserEmbeddingModel(variables);
+  if (variables.retrieval_policy !== undefined)
+    selected.retrieval_policy = variables.retrieval_policy;
   if (embedding)
     Object.assign(selected, {
       browser_eval_id: variables.browser_eval_id,
@@ -450,6 +452,8 @@ export async function callApi(
       { mode, method, profile } = settings;
     if (input !== question(dataset, caseId))
       throw new Error("Question differs from frozen input");
+    if (variables.retrieval_policy && !process.env.COA_PROMPTFOO_PREPARED)
+      throw new Error("Guided search requires a prepared benchmark batch");
     if (embedding && mode !== "local")
       throw new Error("Browser search cannot start model generations");
     if (!["local", "codex", "garden", "compact", "compact-live"].includes(mode))

@@ -52,7 +52,7 @@ function buildConfig(env = process.env) {
     const embeddingModel = env.COA_PROMPTFOO_EMBEDDING_MODEL || 'minilm-multilingual';
     if (!METHODS.includes(method)) throw new Error('Unknown browser retrieval method');
     if (!['minilm-multilingual','e5-small-multilingual'].includes(embeddingModel)) throw new Error('Unknown embedding model');
-    if ((preset.method && preset.method !== method) || (preset.embedding_model && preset.embedding_model !== embeddingModel)) throw new Error('Browser preset requires its fixed dense E5 model');
+    if ((preset.method && preset.method !== method) || (preset.embedding_model && preset.embedding_model !== embeddingModel)) throw new Error('Browser preset requires its fixed retrieval method and embedding model');
     const input=questions(resolved.dataset).find(row=>row.case_id===resolved.case_id);
     tests=[testCase({...input,corpus_sha256:resolved.corpus_sha256,browser_eval_id:evalId,embedding_model:embeddingModel,...(presetId==='standard'?{}:{browser_preset:presetId})},{method,...preset},suite)];
   } else if (suite === 'garden') {

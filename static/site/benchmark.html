@@ -5,8 +5,8 @@
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>Benchmark · COA Assistent</title>
     <link rel="stylesheet" href="/assets/site.css?v=20261119" />
-    <link rel="stylesheet" href="/assets/benchmark.css?v=20261203-saved-runs" />
-    <script type="module" src="/assets/benchmark.js?v=20261203-saved-runs"></script>
+    <link rel="stylesheet" href="/assets/benchmark.css?v=20261215-leaderboard" />
+    <script type="module" src="/assets/benchmark.js?v=20261215-leaderboard"></script>
   </head>
   <body>
     <nav class="site-nav eval-nav" aria-label="Evaluations">
@@ -94,13 +94,14 @@
           <label for="benchmark-run">Run</label
           ><select id="benchmark-run"></select>
         </div>
+      </section>
+      <section id="benchmark-results" hidden aria-labelledby="run-question">
+        <section id="benchmark-leaderboard" hidden aria-labelledby="leaderboard-title"></section>
         <div id="history-question-field" class="benchmark-field" hidden>
           <label for="history-question">Question from run</label
           ><select id="history-question"></select>
         </div>
-      </section>
-      <section id="benchmark-results" hidden aria-labelledby="run-question">
-        <h2 id="run-question"></h2>
+        <h2 id="run-question" tabindex="-1"></h2>
         <p id="run-context" class="site-caption"></p>
         <div class="benchmark-progress">
           <p id="run-status" role="status"></p>
