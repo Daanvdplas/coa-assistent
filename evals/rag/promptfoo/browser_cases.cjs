@@ -24,6 +24,13 @@ const PRESETS = Object.freeze({
     method: "dense",
     embedding_model: "e5-small-multilingual",
   }),
+  guided: Object.freeze({
+    top_k: 3,
+    selection: "activity_expansion",
+    method: "hybrid_weighted",
+    embedding_model: "minilm-multilingual",
+    retrieval_policy: "guided-rag-v5",
+  }),
 });
 function frozenQuestions(dataset) {
   if (!DATASETS.includes(dataset) && dataset !== "legacy")

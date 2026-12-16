@@ -10,6 +10,7 @@ const { chromium } = require(process.env.COA_PLAYWRIGHT_CORE || 'playwright-core
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const assets = {
   '/resultaten/': 'evals/rag/site/results.html',
+  '/benchmark/': 'static/site/benchmark.html',
   '/assets/site.css': 'static/site/site.css',
   '/assets/eval-runner.js': 'evals/rag/site/eval-runner.js',
   '/assets/eval-runner.css': 'evals/rag/site/eval-runner.css',
@@ -50,11 +51,11 @@ const catalog = {
 };
 function completed(body, status = 'failed') {
   return { run_id: 'run-one', eval_id: body.eval_id, status: 'completed', method: body.method, embedding_model: body.embedding_model, embedding_identity: {model: 'fixture/'+body.embedding_model+'@'+'a'.repeat(40), dimensions: 384}, result: {
-    sources, rows: [{ id: 'result-one', case_id: body.eval_id, question: `Vaste vraag ${body.eval_id}?`, status, source_complete: status === 'passed', required_source_coverage:{found:status==='passed'?2:1,total:2,unit:'sections',applicable:true}, goals: goals.map((goal, index) => ({...goal, covered: index === 0 || status === 'passed', alternatives: goal.alternatives.map(option => option.map(ref => ({source_id: ref.source_id, section_id: ref.section_id, found: index === 0 || status === 'passed'})))})), configuration: { method: body.method, embedding_model: body.embedding_model, top_k: 3 }, metrics: { covered_goals: status === 'passed' ? 2 : 1, target_goals: 2, source_quality_applicable: true }, calls: [{ index: 1, query: `Vaste vraag ${body.eval_id}?`, hits: status === 'passed' ? ['time', 'location'] : ['time'] }], reason: 'Bronkwaliteit op vaste bronverwachtingen.' }],
+    sources: {...sources}, rows: [{ id: 'result-one', case_id: body.eval_id, question: `Vaste vraag ${body.eval_id}?`, status, source_complete: status === 'passed', required_source_coverage:{found:status==='passed'?2:1,total:2,unit:'sections',applicable:true}, goals: goals.map((goal, index) => ({...goal, covered: index === 0 || status === 'passed', alternatives: goal.alternatives.map(option => option.map(ref => ({source_id: ref.source_id, section_id: ref.section_id, found: index === 0 || status === 'passed'})))})), configuration: { method: body.method, embedding_model: body.embedding_model, top_k: 3 }, metrics: { covered_goals: status === 'passed' ? 2 : 1, target_goals: 2, source_quality_applicable: true }, calls: [{ index: 1, query: `Vaste vraag ${body.eval_id}?`, hits: status === 'passed' ? ['time', 'location'] : ['time'] }], reason: 'Bronkwaliteit op vaste bronverwachtingen.' }],
   } };
 }
 async function fixture(options = {}) {
-  const page = await browser.newPage({ viewport: options.mobile ? { width: 375, height: 812 } : { width: 1280, height: 900 } });
+  const page = await browser.newPage({ viewport: options.mobile ? { width: 375, height: 812 } : { width: 1280, height: 900 }, hasTouch: Boolean(options.mobile) });
   page.setDefaultTimeout(5000);
   const starts = []; const headers = []; const mutations = []; let polls = 0; let sessions = 0; let cancelled = false;
   page.on('request', request => {
@@ -88,10 +89,10 @@ test('public or missing execution permission stays read-only while historical re
       const card = page.locator('#eval-garden-time-location'); await card.waitFor(); await card.locator('summary').first().click();
       await page.locator('#eval-catalog-status').getByText('Run search tests from a local copy.', {exact: true}).waitFor();
       assert.equal(await page.getByRole('link', {name: 'Benchmark', exact: true}).count(), 0);
-      assert.equal(await card.locator('.eval-benchmark').isVisible(), false);
+      assert.equal(await card.getByRole('button', {name: /Benchmark/}).count(), 0);
       assert.equal(await card.locator('.eval-start').isDisabled(), true);
       assert.equal(await card.locator('.eval-stop').isDisabled(), true);
-      await card.getByLabel('Search method').selectOption('bm25');
+      await card.getByRole('combobox', {name:'Search method', exact:true}).selectOption('bm25');
       assert.equal(await card.locator('.eval-start').isDisabled(), true);
       for (const button of await card.locator('.eval-start,.eval-stop').all()) {
         await button.evaluate(button => { button.disabled = false; button.dispatchEvent(new MouseEvent('click', {bubbles: true})); });
@@ -141,20 +142,29 @@ test('three collapsed tests only run on click and retain results after reopening
     assert.equal(await card.locator('.eval-card-title').textContent(),'Vaste vraag garden-time-location?');
     assert.equal(await card.locator('.eval-question').count(),0);
     assert.deepEqual(await card.locator('.eval-goal-source').allTextContents(),['Tuinieren · Tijd','Tuinieren · Locatie']);
-    assert.equal(await card.locator('.eval-expectations blockquote').first().textContent(),sources.time.text);
-    await card.getByLabel('Embedding model').selectOption('model-b');
+    const expectations = card.locator('.eval-expectations');
+    assert.equal(await expectations.locator('blockquote').first().isVisible(), false);
+    await expectations.locator('summary').click();
+    assert.equal(await expectations.locator('blockquote').first().isVisible(), true);
+    assert.equal(await expectations.locator('blockquote').first().textContent(), sources.time.text);
+    await card.getByRole('combobox', {name:'Embedding model', exact:true}).selectOption('model-b');
     await card.getByRole('button', { name: 'Start test', exact: true }).click();
     await card.locator('.eval-score').getByText('1/2 source sections found',{exact:true}).waitFor();
     assert.ok(flow.headers.length>=2);assert.ok(flow.headers.every(header=>header==='test-session'));
     assert.deepEqual(starts, [{ eval_id: 'garden-time-location', method: 'dense', embedding_model: 'model-b' }]);
     assert.equal(await card.locator('.eval-goal-state,.eval-card-state').count(),0);
-    assert.equal(await card.locator('.eval-expectations .eval-source-found').count(),1);
-    assert.equal(await card.locator('.eval-results>:last-child').getAttribute('class'),'eval-score');
+    assert.equal(await card.locator('.eval-hits .eval-expected-hit').count(), 1);
+    assert.equal(await card.locator('.eval-results>:first-child').getAttribute('class'), 'eval-score');
     assert.equal(await card.locator('.eval-goals').count(),1);
     assert.equal(await card.getByText('Wanneer de activiteit plaatsvindt',{exact:true}).count(),0);
-    assert.equal(await card.locator('.eval-expectations').getByText(sources.time.text,{exact:true}).count(),1);
+    assert.equal(await expectations.getByText(sources.time.text, {exact:true}).count(), 0);
+    const passage = card.locator('.eval-hits li').first();
+    assert.equal(await passage.locator('blockquote').isVisible(), false);
+    await expectations.getByRole('link', {name: 'Tuinieren · Tijd', exact:true}).click();
+    assert.equal(await passage.locator('blockquote').isVisible(), true);
+    assert.equal(await passage.locator('summary').evaluate(node => node === document.activeElement), true);
+    assert.equal(await card.getByText(sources.time.text, {exact:true}).count(), 1);
     assert.equal(await card.locator('.eval-goal-results,.eval-used-configuration,.eval-provenance,.source-date').count(),0);
-    assert.equal(await card.locator('.eval-hits details:not([open])').count(),0);
     assert.equal(await card.locator('.eval-status').textContent(),'');
     await card.locator('summary').first().click(); await card.locator('summary').first().click();
     assert.equal(starts.length, 1);
@@ -170,17 +180,19 @@ test('quality catalog renders eleven canonical quality questions and T05 without
     await flow.page.waitForFunction(()=>document.querySelectorAll('.search-eval-card').length===12);
     assert.deepEqual(await flow.page.locator('.eval-card-title').allTextContents(),visible.map(item=>item.question));
     assert.equal(await flow.page.locator('.search-eval-card[open]').count(),0);
-    assert.equal(await flow.page.locator('.eval-benchmark').count(),12);
+    assert.equal(await flow.page.getByRole('button', {name: /Benchmark/}).count(),0);
     const benchmarkNav = flow.page.getByRole('link', {name: 'Benchmark', exact: true});
     assert.equal(await benchmarkNav.getAttribute('href'), '/benchmark/');
     await flow.page.getByRole('link', {name: 'Evals', exact: true}).focus();
     await flow.page.keyboard.press('Tab');
     assert.equal(await benchmarkNav.evaluate(link => link === document.activeElement), true);
-    assert.equal(await flow.page.locator('#eval-quality-10 .eval-benchmark').isEnabled(), true);
     assert.equal(await flow.page.getByRole('region',{name:'Search tests',exact:true}).count(),1);
     assert.deepEqual(flow.mutations,[]);
     const card=flow.page.locator('#eval-quality-10');await card.locator('summary').first().click();
     assert.deepEqual(await card.locator('.eval-expectations blockquote').allTextContents(),[sources.time.text,sources.location.text]);
+    await benchmarkNav.press('Enter');
+    await flow.page.waitForURL('**/benchmark/');
+    assert.deepEqual(flow.mutations, []);
   } finally {await flow.page.close();}
 });
 test('AND evidence shows each exact source once and results distinguish source coverage from bundled goal coverage',async()=>{
@@ -193,7 +205,8 @@ test('AND evidence shows each exact source once and results distinguish source c
     await card.locator('.eval-start').click();await card.locator('.eval-score').getByText('1/2 source sections found',{exact:true}).waitFor();
     assert.equal(await card.locator('.eval-goal-score').textContent(),'0/1 evidence goals met');
     assert.equal(await card.getByText(sources.time.text,{exact:true}).count(),1);
-    assert.deepEqual(await card.locator('.eval-source-state').allTextContents(),['Found','Missing']);
+    assert.equal(await card.getByText('Missing', {exact:true}).count(), 0);
+    assert.equal(await card.locator('.eval-hits .eval-expected-hit').count(), 1);
   } finally {await flow.page.close();}
 });
 test('multiple evidence goals sharing one source quote display that source once without dropping scoring goals',async()=>{
@@ -213,9 +226,22 @@ test('word search marks the disabled embedding label; mobile retains every contr
   try {
     await page.waitForSelector('#eval-garden-time-location'); const card = page.locator('#eval-garden-time-location');
     await card.locator('summary').first().click();
-    await card.getByLabel('Search method').selectOption('bm25');
-    assert.equal(await card.getByLabel('Embedding model').isDisabled(), true);
+    await card.getByRole('combobox', {name:'Search method', exact:true}).selectOption('bm25');
+    assert.equal(await card.getByRole('combobox', {name:'Embedding model (unused)', exact:true}).isDisabled(), true);
     assert.equal(await card.getByLabel('Embedding model (unused)', {exact:true}).count(), 1);
+    const methodHelp = card.getByRole('button', {name: 'About search methods'});
+    await methodHelp.focus();
+    await page.keyboard.press('Enter');
+    assert.equal(await methodHelp.getAttribute('aria-expanded'), 'true');
+    assert.equal(await card.getByText('Ranks passages using matching words.', {exact: false}).isVisible(), true);
+    await page.keyboard.press('Escape');
+    assert.equal(await methodHelp.getAttribute('aria-expanded'), 'false');
+    assert.equal(await methodHelp.evaluate(button => button === document.activeElement), true);
+    const embeddingHelp = card.getByRole('button', {name: 'About embedding models'});
+    await embeddingHelp.tap();
+    assert.equal(await embeddingHelp.getAttribute('aria-expanded'), 'true');
+    assert.equal(await card.getByText('MiniLM multilingual', {exact:true}).isVisible(), true);
+    assert.equal(await card.getByText('E5 Small multilingual', {exact:true}).isVisible(), true);
     assert.equal(starts.length, 0);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     assert.equal(await card.getByRole('button', { name: 'Start test', exact: true }).isVisible(), true);
@@ -235,7 +261,7 @@ test('targetless results remain unscored and execution errors never become sourc
       await card.locator(executionError?'.eval-status':'.eval-score').getByText(executionError?/Execution error/:'N/A',{exact:!executionError}).waitFor();
       const text = await card.innerText();
       assert.match(text, executionError ? /Execution error/i : /N\/A/i);
-      assert.ok((await card.locator('.eval-goal-state').allTextContents()).every(value=>value===''));
+      assert.equal(await card.locator('.eval-hits .eval-expected-hit').count(), 0);
       assert.doesNotMatch(await card.locator('.eval-results').innerText(), /Source set: complete/);
     } finally { await page.close(); }
   }
@@ -246,7 +272,7 @@ test('a missing or different actual embedding identity cannot produce a successf
     const flow=await fixture({result(body){const run=completed(body,'passed');run.embedding_identity=missing?null:{model:'fixture/model-a@'+'a'.repeat(40),dimensions:384};return run;}});
     try {
       const {page}=flow;await page.waitForSelector('#eval-garden-time-location');const card=page.locator('#eval-garden-time-location');await card.locator('summary').first().click();
-      await card.getByLabel('Embedding model').selectOption('model-b');await card.getByRole('button',{name:'Start test',exact:true}).click();
+      await card.getByRole('combobox', {name:'Embedding model', exact:true}).selectOption('model-b');await card.getByRole('button',{name:'Start test',exact:true}).click();
       await card.locator('.eval-status').getByText(/Execution error/).waitFor();
       assert.doesNotMatch(await card.locator('.eval-results').innerText(),/Source set: complete/);
     } finally {await flow.page.close();}
@@ -287,7 +313,7 @@ test('only a real method or model change clears the old score without starting a
   assert.equal(await card.locator('.eval-status').textContent(),'');
   assert.equal(await card.locator('.eval-score').count(),0);
   assert.equal(await card.locator('.eval-results').textContent(),'');
-  assert.ok((await card.locator('.eval-goal-state').allTextContents()).every(value=>value===''));
+  assert.equal(await card.locator('.eval-hits .eval-expected-hit').count(), 0);
   assert.equal(flow.starts.length,1);
  } finally {await flow.page.close();}
 });
@@ -296,10 +322,12 @@ test('whole-goal coverage comes from the existing assessment, without mixing par
  const flow=await fixture({result(body){const run=completed(body);const row=run.result.rows[0];row.goals[0].covered=false;row.goals[0].alternatives=[[{source_id:'ACT-TUIN-001',section_id:'S2',found:true},{source_id:'ACT-TUIN-001',section_id:'S3',found:false}],[{source_id:'ACT-TUIN-001',section_id:'S4',found:false},{source_id:'ACT-TUIN-001',section_id:'S5',found:true}]];row.metrics.covered_goals=0;return run;}});
  try {
   const {page}=flow;await page.waitForSelector('#eval-garden-time-location');const card=page.locator('#eval-garden-time-location');await card.locator('summary').first().click();
-  await card.getByRole('button',{name:'Start test',exact:true}).click();await card.locator('.eval-goal-score').getByText('0/2 evidence goals met',{exact:true}).waitFor();
+  await card.getByRole('button',{name:'Start test',exact:true}).click();await card.locator('.eval-score').waitFor();
+  await card.locator('.eval-expectations>summary').click();
+  await card.locator('.eval-goal-score').getByText('0/2 evidence goals met',{exact:true}).waitFor();
   assert.equal(await card.locator('.eval-goal-state').count(),0);
-  assert.equal(await card.locator('.eval-expectations .eval-source-found').count(),1);
-  assert.equal(await card.locator('.eval-hits li').count(),0);
+  assert.equal(await card.locator('.eval-hits .eval-expected-hit').count(),1);
+  assert.equal(await card.locator('.eval-hits li').count(),1);
  } finally {await flow.page.close();}
 });
 
@@ -320,13 +348,38 @@ test('combined and alternative evidence keeps one semantic expectation without p
 });
 
 test('green marks require a found assessment reference and the exact expected source identity',async()=>{
- const flow=await fixture({result(body){const run=completed(body);run.result.sources.other={...sources.time,source_id:'ACT-OTHER'};run.result.rows[0].calls[0].hits=['time','other','location'];return run;}});
+ const flow=await fixture({result(body){
+   const run=completed(body);
+   run.result.sources.other={...sources.time,source_id:'ACT-OTHER',source_title:'Andere activiteit'};
+   run.result.sources.previousTime={...sources.time,source_date:'2026-09-20',text:'Iedere dinsdag van 9.00 tot 11.00 uur.'};
+   run.result.rows[0].calls[0].hits=['other','previousTime','time','time','location'];
+   return run;
+ }});
  try {
   const card=flow.page.locator('#eval-garden-time-location');await card.waitFor();await card.locator('summary').first().click();await card.getByRole('button',{name:'Start test',exact:true}).click();
   await card.locator('.eval-score').getByText('1/2 source sections found',{exact:true}).waitFor();
-  assert.equal(await card.locator('.eval-hits>li').count(),2);
-  assert.deepEqual(await card.locator('.eval-source-found .eval-goal-source').allTextContents(),['Tuinieren · TijdFound']);
-  assert.equal(await card.locator('.eval-results>:last-child').textContent(),'1/2 source sections found');
-  assert.equal(await card.locator('.eval-expectations .eval-goal-state').count(),0);
+  assert.deepEqual(await card.locator('.eval-hits .eval-hit-title').allTextContents(),['Andere activiteit · Tijd','Tuinieren · Tijd','Tuinieren · Tijd','Tuinieren · Locatie']);
+  assert.deepEqual(await card.locator('.eval-hits .eval-expected-hit .eval-hit-title').allTextContents(),['Tuinieren · Tijd']);
+  assert.equal(await card.locator('.eval-hits li').nth(1).getByText('Expected', {exact:true}).count(),0);
+  assert.equal(await card.locator('.eval-hits li').nth(2).getByText('Expected', {exact:true}).isVisible(),true);
+  assert.equal(await card.getByRole('heading', {name:'Retrieved passages', exact:true}).isVisible(),true);
+  assert.equal(await card.getByRole('heading', {name:'Other retrieved passages', exact:true}).count(),0);
+  assert.equal(await card.locator('.eval-results>:first-child').textContent(),'1/2 source sections found');
  }finally{await flow.page.close();}
+});
+
+test('unverified source coverage leaves the returned rows neutral', async () => {
+  const flow = await fixture({result(body) {
+    const run = completed(body, 'passed');
+    run.result.rows[0].required_source_coverage = {found:null,total:null,unit:'sections',applicable:null};
+    return run;
+  }});
+  try {
+    const card = flow.page.locator('#eval-garden-time-location');
+    await card.locator('summary').first().click();
+    await card.getByRole('button', {name: 'Start test', exact:true}).click();
+    await card.locator('.eval-score').getByText('Source sections: unknown', {exact:true}).waitFor();
+    assert.equal(await card.locator('.eval-hits li').count(), 2);
+    assert.equal(await card.locator('.eval-hits .eval-expected-hit').count(), 0);
+  } finally {await flow.page.close();}
 });

@@ -102,6 +102,18 @@ pub const AS_OF: &str = "2026-10-20";
 pub const DEFAULT_TOP_K: usize = 3;
 pub const GUIDED_RETRIEVAL_VERSION: &str = "guided-rag-v5";
 
+fn guided_config(requested_top_k: usize) -> retrieval::RetrievalConfig {
+    retrieval::RetrievalConfig {
+        method: retrieval::SearchMethod::HybridWeighted,
+        selection: retrieval::SelectionMode::ActivityExpansion,
+        top_k: requested_top_k.min(DEFAULT_TOP_K),
+        candidate_k: 30,
+        context_token_limit: 1200,
+        vector_weight: 0.7,
+        ..Default::default()
+    }
+}
+
 /// Search methods used by the demo and evaluation runners.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -278,15 +290,7 @@ impl Index {
             )?);
         }
         let corpus = self.guided_corpus.as_ref().expect("prepared Guided corpus");
-        let config = retrieval::RetrievalConfig {
-            method: retrieval::SearchMethod::HybridWeighted,
-            selection: retrieval::SelectionMode::ActivityExpansion,
-            top_k: requested_top_k.min(DEFAULT_TOP_K),
-            candidate_k: 30,
-            context_token_limit: 1200,
-            vector_weight: 0.7,
-            ..Default::default()
-        };
+        let config = guided_config(requested_top_k);
         let request = retrieval::RetrievalRequest {
             query: question.clone(),
             filters: Default::default(),

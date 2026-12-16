@@ -22,7 +22,7 @@ function bindPreparedFixture(output:string,input:any,raw:any) {
     const failed=Boolean(item.response.error);
     const retrieval=Object.fromEntries(Object.keys(DEFAULTS).filter(key=>!["mode","profile","model"].includes(key)).map(key=>[key,vars[key]]));
     const record={batch_id,run_id:batch_id+"--"+key,case_id:vars.case_id,question:vars.question,
-      dataset:{corpus_sha256:dataset.corpus_sha256,as_of:dataset.as_of},config:{profile:vars.profile,retrieval},execution_status:failed?"failed":"completed",outcome:failed?null:{hits:[]}};
+      dataset:{corpus_sha256:dataset.corpus_sha256,as_of:dataset.as_of},config:{profile:vars.profile,retrieval},retrieval_policy:vars.retrieval_policy,execution_status:failed?"failed":"completed",outcome:failed?null:{hits:[]}};
     if(failed) item.response.metadata={native_run_id:record.run_id};
     else item.response.output=JSON.stringify({status:"completed",record});
     const path=join(output,key+".json"),bytes=JSON.stringify(record);
@@ -839,4 +839,115 @@ test("labels distinguish historic criteria and describe expansion without promis
         !c.label.includes("full activity"),
     ),
   );
+});
+
+test("Run all adds the demo's Guided search to every current question without model use", async () => {
+  const { catalog, questionPlan } = await import("./adapter.ts");
+  const questions = catalog().questions;
+  const bulk = questionPlan({ scope: "all", repeats: 2 });
+  const individual = questions.map(({ dataset, case_id }) => questionPlan({ dataset, case_id }));
+  assert.deepEqual(bulk.questions, questions);
+  assert.equal(bulk.scope, "all");
+  const baselineGroups = bulk.groups.filter(group => group.configurations.some(
+    setting => setting.configuration.retrieval_policy === "guided-rag-v5",
+  ));
+  assert.equal(baselineGroups.length, new Set(questions.map(question => question.dataset)).size);
+  for (const group of baselineGroups) {
+    const baseline = group.configurations.filter(setting => setting.configuration.retrieval_policy);
+    assert.equal(baseline.length, 1);
+    assert.equal(baseline[0].label, "Guided search");
+    assert.equal(baseline[0].configuration.embedding_model, "minilm-multilingual");
+    assert.equal(group.case_count, questions.filter(question => question.dataset === group.dataset).length);
+  }
+  assert.equal(bulk.totals.local, individual.reduce((sum, item) => sum + item.totals.local, 0) + 2 * questions.length);
+  assert.equal(bulk.totals.provider_attempts, 0);
+  assert.equal(bulk.totals.model_sessions, 0);
+  assert.throws(() => questionPlan({ scope: "all", mode: "assistant", repeats: 2 }));
+});
+
+test("Run all sends one fresh shared native batch per question and repetition", async () => {
+  const { execute, questionPlan } = await import("./adapter.ts");
+  const planned = questionPlan({ scope: "all", repeats: 2 });
+  const dir = mkdtempSync(join(tmpdir(), "coa-all-question-batch-"));
+  const calls: { dataset: string, case_id: string, part: string }[] = [];
+  try {
+    const progress = await execute(planned.selection, dir, planned, async command => {
+      assert.ok(command.some(arg => arg.endsWith("run_local_batch.ts")));
+      const input = JSON.parse(readFileSync(command[command.indexOf("--input") + 1], "utf8"));
+      const part = command[command.indexOf("--output-dir") + 1];
+      const { dataset, case_id } = input.tests[0].vars;
+      assert.ok(input.tests.every(({ vars }: any) => vars.dataset === dataset && vars.case_id === case_id));
+      assert.equal(input.tests.filter(({vars}: any) => vars.retrieval_policy === "guided-rag-v5").length, 1);
+      calls.push({ dataset, case_id, part });
+      const raw = { evalId: input.execution_id, results: { results: input.tests.map((test: any) => ({
+        testCase: test,
+        response: { output: JSON.stringify({ status: "completed", record: { outcome: { hits: [] } } }) },
+        gradingResult: { pass: false, componentResults: [{ pass: false, metadata: { source_metrics: { source_quality_applicable: true, target_goals: 1, covered_goals: 0 } } }] },
+      })) } };
+      bindPreparedFixture(part, input, raw);
+      writeFileSync(join(part, "benchmark.json"), JSON.stringify(raw));
+      return 100;
+    });
+    assert.equal(calls.length, 2 * planned.questions!.length);
+    assert.equal(new Set(calls.map(call => call.part)).size, calls.length);
+    assert.equal(progress.result.rows.length, planned.totals.executions);
+    assert.equal(new Set(progress.result.rows.map(row => row.comparison_key)).size, planned.totals.executions);
+    assert.ok(progress.groups.every(group => group.status === "completed"));
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("A mixed native batch binds the policy only for the Guided request", async () => {
+  const { prepareBenchmarkBatch } = await import("../rag/promptfoo/prepare.ts");
+  const { buildConfig } = createRequire(import.meta.url)("../rag/promptfoo/cases.cjs");
+  const dataset = "regression-12-20261118";
+  const common = {
+    COA_PROMPTFOO_SUITE: "browser",
+    COA_PROMPTFOO_EVAL_ID: `case:${dataset}:IND26-01`,
+    COA_PROMPTFOO_DATASET: dataset,
+    COA_PROMPTFOO_EMBEDDING_MODEL: "minilm-multilingual",
+  };
+  const tests = [
+    ...buildConfig({ ...common, COA_PROMPTFOO_METHODS: "bm25" }).tests,
+    ...buildConfig({
+      ...common,
+      COA_PROMPTFOO_METHODS: "hybrid_weighted",
+      COA_PROMPTFOO_BROWSER_PRESET: "guided",
+    }).tests,
+  ];
+  const dir = mkdtempSync(join(tmpdir(), "coa-guided-mixed-batch-"));
+  const previous = process.env.COA_PROMPTFOO_ARTIFACT_DIR;
+  process.env.COA_PROMPTFOO_ARTIFACT_DIR = dir;
+  try {
+    await assert.rejects(prepareBenchmarkBatch({ schema_version: 1, execution_id: "mixed", tests },
+      join(dir, "prepared.json"), async command => {
+        const input = JSON.parse(readFileSync(command[command.indexOf("--input") + 1], "utf8"));
+        assert.deepEqual(input.requests.map(({ retrieval_policy }: any) => retrieval_policy), [undefined, "guided-rag-v5"]);
+        throw new Error("Validated mixed batch input");
+      }), /Validated mixed batch input/);
+  } finally {
+    if (previous === undefined) delete process.env.COA_PROMPTFOO_ARTIFACT_DIR;
+    else process.env.COA_PROMPTFOO_ARTIFACT_DIR = previous;
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("Run all preserves the active evidence after a fatal batch error", async () => {
+  const { execute, questionPlan } = await import("./adapter.ts");
+  const planned = questionPlan({ scope: "all", repeats: 1 });
+  const dir = mkdtempSync(join(tmpdir(), "coa-all-failed-batch-"));
+  let calls = 0;
+  try {
+    const progress = await execute(planned.selection, dir, planned, async () => {
+      calls++;
+      return 1;
+    });
+    const first = planned.questions![0];
+    assert.equal(calls, 1);
+    assert.deepEqual(progress.result.case_errors?.map(({ dataset, case_id }) => ({ dataset, case_id })), [
+      { dataset: first.dataset, case_id: first.case_id },
+    ]);
+    assert.equal(JSON.parse(readFileSync(join(dir, "active-native-capture.json"), "utf8")).case_id, first.case_id);
+    assert.ok(progress.groups.filter(group => group.id.endsWith(":" + first.dataset)).every(group => group.status === "failed"));
+    assert.ok(progress.groups.filter(group => !group.id.endsWith(":" + first.dataset)).every(group => group.status === "not_run"));
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });

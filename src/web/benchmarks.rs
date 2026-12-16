@@ -448,6 +448,7 @@ pub(super) async fn catalog(
     jobs.check(peer, &headers, false)?;
     let mut value = jobs.adapter("catalog", None).await?;
     value["can_run"] = json!(jobs.lock.is_some());
+    value["current_demo_retrieval_policy"] = json!(meedoen_retrieval::GUIDED_RETRIEVAL_VERSION);
     Ok(Json(value))
 }
 pub(super) async fn plan(

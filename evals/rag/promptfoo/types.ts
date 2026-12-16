@@ -50,7 +50,8 @@ export interface Settings extends Config {
 export type BrowserPreset =
   | "standard"
   | "dense-k3-sections"
-  | "dense-k3-activity-expansion";
+  | "dense-k3-activity-expansion"
+  | "guided";
 export interface BrowserCaseBinding {
   id: string;
   dataset: string;
@@ -68,6 +69,7 @@ export interface Variables extends Settings {
   filters?: Filters;
   browser_eval_id?: string;
   browser_preset?: BrowserPreset;
+  retrieval_policy?: string;
   corpus_sha256?: string;
   embedding_model?: string;
   payload_mode?: string;
@@ -250,6 +252,7 @@ export interface LiveRecord {
   runtime_configuration?: RuntimeConfiguration;
 }
 export interface NativeRecord {
+  retrieval_policy?: string;
   schema_version: number;
   run_id: string;
   case_id: string;

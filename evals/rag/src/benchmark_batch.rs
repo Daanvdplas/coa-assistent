@@ -56,6 +56,7 @@ pub(crate) struct BatchInput {
 struct BatchRequest {
     request_id: String,
     embedding_model: Option<String>,
+    retrieval_policy: Option<String>,
     config: RunConfig,
 }
 
@@ -153,6 +154,15 @@ fn run_with_search(
             return Err("Invalid, duplicate or unsupported benchmark request".into());
         }
         crate::retrieval::validate_config(&request.config.retrieval, &filters)?;
+        if let Some(policy) = &request.retrieval_policy
+            && (policy != crate::GUIDED_RETRIEVAL_VERSION
+                || request.embedding_model.as_deref() != Some(ModelChoice::MiniLm.id())
+                || request.config.profile != StorageProfile::DocumentsSections
+                || request.config.retrieval != crate::guided_config(crate::DEFAULT_TOP_K)
+                || filters != Default::default())
+        {
+            return Err("Benchmark request differs from the Guided search policy".into());
+        }
         match (
             request.config.retrieval.method,
             request.embedding_model.as_deref(),
@@ -306,6 +316,7 @@ fn run_with_search(
                     config_id: super::catalog::config_id(&request.config)?,
                     config: request.config.clone(),
                     request_filters: filters.clone(),
+                    retrieval_policy: request.retrieval_policy.clone(),
                     query_inputs_sha256: dataset.query_inputs_sha256.clone(),
                     execution_kind: ExecutionKind::LocalMeasured,
                     execution_status: ExecutionStatus::Failed,
@@ -369,7 +380,14 @@ fn run_with_search(
                 let attempt = query.finish_with(|query, vector| {
                     let count = ranking_active.fetch_add(1, Ordering::SeqCst) + 1;
                     ranking_peak.fetch_max(count, Ordering::SeqCst);
-                    let outcome = search(&corpus, query, &envelope.record.config.retrieval, vector);
+                    let outcome = search(&corpus, query, &envelope.record.config.retrieval, vector)
+                        .map(|outcome| {
+                            if request.retrieval_policy.is_some() {
+                                crate::retrieval::apply_intake_policy(&corpus, &outcome).0
+                            } else {
+                                outcome
+                            }
+                        });
                     ranking_active.fetch_sub(1, Ordering::SeqCst);
                     outcome
                 });
@@ -436,6 +454,7 @@ mod tests {
                 .map(|(index, top_k)| BatchRequest {
                     request_id: format!("{index:064x}"),
                     embedding_model: None,
+                    retrieval_policy: None,
                     config: RunConfig {
                         profile: StorageProfile::DocumentsSections,
                         retrieval: RetrievalConfig {

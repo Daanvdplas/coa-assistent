@@ -3,8 +3,11 @@ import {
   executionStatus,
   sourceCoverageText,
   questionStartRequest,
-} from "./benchmark-model.js?v=20261203-english";
+  retrievalLeaderboard,
+  isGuidedSearch,
+} from "./benchmark-model.js?v=20261215-leaderboard";
 const byId = (id) => document.getElementById(id);
+const allQuestions = "__all__";
 const state = {
   catalog: null,
   runs: [],
@@ -89,6 +92,8 @@ function questionForRun(run) {
   );
 }
 function runQuestions(run) {
+  if (run.plan?.scope === "all" && Array.isArray(run.plan.questions))
+    return run.plan.questions;
   const values = new Map();
   for (const row of run.result?.rows || []) {
     const key = row.dataset + ":" + row.case_id;
@@ -128,20 +133,26 @@ function selectedQuestion() {
   );
 }
 function modeControls() {
+  const all = byId("benchmark-question").value === allQuestions;
+  const mode = byId("benchmark-mode");
+  if (all) mode.value = "rag";
+  mode.disabled = all;
   byId("model-authorization").hidden =
-    byId("benchmark-mode").value !== "assistant";
+    mode.value !== "assistant";
 }
 function selection(requireAuthorization = true) {
   const question = selectedQuestion(),
     repeats = Number(byId("benchmark-repeats").value),
     mode = byId("benchmark-mode").value;
-  if (!question) throw new Error("Choose a question.");
   if (
     !Number.isInteger(repeats) ||
     repeats < 1 ||
     repeats > (state.catalog.limits?.max_repeats || 3)
   )
     throw new Error("Choose a valid number of repetitions.");
+  if (byId("benchmark-question").value === allQuestions)
+    return { scope: "all", repeats };
+  if (!question) throw new Error("Choose a question.");
   const selected = {
     dataset: question.dataset,
     case_id: question.case_id,
@@ -177,16 +188,25 @@ function populateQuestions() {
   select.replaceChildren();
   for (const question of state.catalog.questions)
     option(select, question.id, question.title || question.question);
+  option(select, allQuestions, "All questions");
   byId("benchmark-repeats").max = state.catalog.limits?.max_repeats || 3;
   byId("benchmark-repeats").value = 2;
   byId("start-benchmark").disabled = false;
   modeControls();
 }
 function showPlanner() {
-  byId("benchmark-planner").hidden = false;
+  const select = byId("benchmark-question");
+  if (!selectedQuestion()) select.selectedIndex = 0;
+  modeControls();
   byId("edit-benchmark").hidden = true;
+  byId("benchmark-home").hidden = false;
+  byId("benchmark-planner").hidden = false;
+  byId("benchmark-history").hidden = true;
   byId("benchmark-results").hidden = true;
-  message("plan-status");
+  byId("start-benchmark").disabled = true;
+  message("page-status");
+  refreshPlan();
+  select.focus();
 }
 function storeRun(run) {
   const index = state.runs.findIndex((item) => item.id === run.id);
@@ -219,13 +239,13 @@ function historyControls() {
     option(
       select,
       run.id,
-      (question ? question.title || question.question : "Saved run") +
+      (run.plan?.scope === "all" ? "All questions" : question?.title || question?.question || "Saved run") +
         " · " +
         dateLabel(run),
     );
   }
   select.value = state.run?.id || "";
-  byId("benchmark-history").hidden = !runs.length;
+  byId("benchmark-history").hidden = !runs.length || !byId("benchmark-planner").hidden;
 }
 async function chooseRun(id) {
   if (!id) return;
@@ -249,9 +269,9 @@ async function chooseRun(id) {
       throw new Error("This run has no question to inspect.");
     state.run = run;
     state.viewQuestion = question;
-    state.historyScoped = choices.length > 1;
+    state.historyScoped = choices.length > 1 && run.plan?.scope !== "all";
     storeRun(run);
-    byId("benchmark-question").value = question.id;
+    byId("benchmark-question").value = run.plan?.scope === "all" ? allQuestions : question.id;
     byId("benchmark-mode").value = runMode(run);
     byId("benchmark-repeats").value = run.plan.selection.repeats;
     modeControls();
@@ -266,7 +286,8 @@ async function chooseRun(id) {
     historyQuestion.value = question.dataset + ":" + question.case_id;
     byId("history-question-field").hidden = choices.length < 2;
     byId("benchmark-planner").hidden = true;
-    byId("edit-benchmark").hidden = false;
+    byId("edit-benchmark").hidden = state.catalog.can_run !== true;
+    byId("benchmark-home").hidden = true;
     message("page-status");
     message("handoff-status");
     byId("handoff-fallback").hidden = true;
@@ -274,14 +295,16 @@ async function chooseRun(id) {
     renderRun();
     pollRun();
   } catch (error) {
+    if (sequence !== state.runSequence) return;
     message("page-status", error.message, true);
-    showPlanner();
+    byId("benchmark-results").hidden = true;
   }
 }
 const fingerprint = (run) =>
   JSON.stringify([
     run?.status,
     run?.progress,
+    run?.result?.case_errors,
     run?.groups?.map((group) => [
       group.id,
       group.status,
@@ -299,18 +322,20 @@ function pollRun() {
   if (!active(state.run)) return;
   state.poll = setTimeout(async () => {
     const id = state.run.id;
+    const sequence = state.runSequence;
     try {
       const run = await request("runs/" + encodeURIComponent(id));
-      if (state.run?.id !== id) return;
+      if (state.run?.id !== id || sequence !== state.runSequence) return;
       const changed = fingerprint(run) !== fingerprint(state.run);
       state.run = run;
       storeRun(run);
       if (changed) {
         historyControls();
-        renderRun();
+        if (byId("benchmark-planner").hidden) renderRun();
       }
       pollRun();
     } catch {
+      if (sequence !== state.runSequence) return;
       message(
         "run-status",
         "Unknown status. Reload the run.",
@@ -320,7 +345,8 @@ function pollRun() {
     }
   }, 1000);
 }
-function variantLabel(config) {
+function variantLabel(config, suite) {
+  if (isGuidedSearch(config.configuration)) return "Guided search";
   if (
     config.label &&
     !config.configuration?.top_k &&
@@ -329,6 +355,8 @@ function variantLabel(config) {
     return config.label;
   const value = config.configuration || {},
     name = (items, id) => items?.find((item) => item.id === id)?.label || id;
+  const encoder = value.embedding_model ||
+    state.catalog.suites?.find((item) => item.id === suite)?.embedding_model;
   const expanded =
     value.selection === "activity_expansion" ||
     value.context_mode === "activity_expand";
@@ -340,7 +368,7 @@ function variantLabel(config) {
   return [
     name(state.catalog.methods, value.method),
     value.method !== "bm25" &&
-      name(state.catalog.embedding_models, value.embedding_model),
+      name(state.catalog.embedding_models, encoder),
     name(state.catalog.profiles, value.profile),
     limit,
     value.apply_filters ? "Filters from the question" : "",
@@ -371,7 +399,6 @@ function columnsFor(run) {
         config,
         configurationId: config.id,
         run,
-        label: variantLabel(config),
       })),
     );
 }
@@ -383,6 +410,7 @@ function coverageState(row) {
 function variantSettings(column, row) {
   const value = column.config.configuration || {},
     profile = String(value.profile || "");
+  const guided = isGuidedSearch(value);
   const name = (items, id) =>
     items?.find((item) => item.id === id)?.label || id;
   const wordSearch = ["bm25", "keyword_overlap"].includes(value.method);
@@ -393,7 +421,7 @@ function variantSettings(column, row) {
       ?.embedding_model ||
     state.catalog.default_embedding_model;
   return {
-    method: name(state.catalog.methods, value.method) || "Unknown",
+    method: guided ? "Guided search" : name(state.catalog.methods, value.method) || "Unknown",
     model: wordSearch
       ? "Unused"
       : encoder
@@ -418,7 +446,7 @@ function variantSettings(column, row) {
       value.context_mode === "activity_expand"
         ? "Yes"
         : "No",
-    filters: value.apply_filters ? "From the question" : "No",
+    filters: guided ? "From the question when applicable" : value.apply_filters ? "From the question" : "No",
   };
 }
 function executionFor(row, column) {
@@ -475,13 +503,118 @@ function chooseRepeat(repeat, focus = true) {
       }),
     );
 }
+
+function openScoredQuestion(entry, { question, group, repeat }) {
+  state.viewQuestion = question;
+  state.repeat = repeat;
+  state.selected = group ? group + ":" + entry.config.id + ":" + repeat : null;
+  byId("history-question").value = question.dataset + ":" + question.case_id;
+  renderRun();
+  queueMicrotask(() => byId("run-question").focus());
+}
+
+function leaderboardQuestions(entry, baseline) {
+  const list = el("ul", null, "benchmark-scored-questions");
+  const statuses = {
+    passed: "Complete",
+    failed: "Sources missing",
+    unknown: "Unscored",
+    error: "Execution error",
+  };
+  const demoStatuses = {
+    passed: "Demo search passed",
+    failed: "Demo search missed sources",
+    unknown: "Demo search unscored",
+    error: "Demo search execution error",
+  };
+  for (const [index, item] of entry.questions.entries()) {
+    const demo = !entry.baseline && baseline?.questions[index].status;
+    if (item.status === "passed" && demo !== "failed") continue;
+    const action = button(item.question.title || item.question.question, () => {
+      openScoredQuestion(entry, item);
+    });
+    const stateLabel = [statuses[item.status], demoStatuses[demo]].filter(Boolean).join(" · ");
+    const row = el("li");
+    row.append(action, el("span", stateLabel, "site-caption"));
+    list.append(row);
+  }
+  return list.childElementCount
+    ? list
+    : el("p", "All questions passed.", "site-caption");
+}
+
+function renderLeaderboard(run) {
+  if (state.leaderboardRun === run) return;
+  state.leaderboardRun = run;
+  const container = byId("benchmark-leaderboard");
+  const entries = retrievalLeaderboard(run);
+  container.hidden = !entries.length;
+  container.replaceChildren();
+  if (!entries.length) return;
+  const title = el("h2", "Source retrieval leaderboard");
+  title.id = "leaderboard-title";
+  const rule = el("p", "A question passes when every repetition finds all required source sections.", "site-caption");
+  const view = table(["Setting", "Questions passed"], "benchmark-score-table");
+  view.table.setAttribute("aria-labelledby", title.id);
+  const baseline = entries.find((entry) => entry.baseline);
+  const leaderCount = entries.filter((entry) => entry.leader).length;
+  const detail = el("tr", null, "benchmark-score-details");
+  const detailCell = el("td");
+  detailCell.colSpan = 2;
+  detail.append(detailCell);
+  let expanded;
+  for (const entry of entries) {
+    const row = el("tr");
+    const setting = el("th");
+    setting.scope = "row";
+    const name = variantLabel(entry.config, entry.suite);
+    const action = button(name, () => {
+      detail.remove();
+      expanded?.setAttribute("aria-expanded", "false");
+      if (expanded === action) {
+        expanded = null;
+        return;
+      }
+      expanded = action;
+      action.setAttribute("aria-expanded", "true");
+      detailCell.replaceChildren(leaderboardQuestions(entry, baseline));
+      row.after(detail);
+    }, "benchmark-setting-button");
+    const marker = el("span", null, "benchmark-setting-marker");
+    marker.setAttribute("aria-hidden", "true");
+    action.prepend(marker);
+    action.setAttribute("aria-expanded", "false");
+    setting.append(action);
+    const tags = [];
+    if (entry.baseline)
+      tags.push(
+        entry.config.configuration.retrieval_policy === state.catalog.current_demo_retrieval_policy
+          ? "Current demo search"
+          : "Demo search at time of run",
+        "One search per question",
+      );
+    if (entry.leader) {
+      tags.push(leaderCount > 1 ? "Tied for best" : "Best in this run");
+      row.dataset.leader = "true";
+    }
+    if (tags.length) setting.append(el("span", tags.join(" · "), "site-caption benchmark-setting-note"));
+    const total = entry.questions.length;
+    const score = entry.assessed === total
+      ? `${entry.passed}/${total} · ${Math.round(entry.passed / total * 100)}%`
+      : `${total - entry.assessed} unscored`;
+    row.append(setting, el("td", score));
+    view.body.append(row);
+  }
+  container.append(title, rule, view.table);
+}
+
 function renderRun() {
   const run = state.run;
   if (!run) return;
   const question = state.viewQuestion || questionForRun(run),
     columns = columnsFor(run).map((column, index) => ({
       ...column,
-      label: "Variant " + (index + 1),
+      label: isGuidedSearch(column.config.configuration) ? "Guided search" : "Variant " + (index + 1),
     })),
     repeats = run.plan.selection.repeats;
   state.repeat = Math.min(Math.max(state.repeat || 1, 1), repeats);
@@ -495,6 +628,7 @@ function renderRun() {
         ?.scrollLeft || 0,
     top = window.scrollY;
   byId("benchmark-results").hidden = false;
+  renderLeaderboard(run);
   byId("run-question").textContent = question.title || question.question;
   byId("run-context").textContent =
     (runMode(run) === "assistant" ? "COA Assistent" : "Source retrieval") +
@@ -502,9 +636,13 @@ function renderRun() {
   const groupErrors = [
     ...new Set(run.groups.map((group) => group.error).filter(Boolean)),
   ];
+  const caseError = run.result?.case_errors?.find(
+    (item) => item.dataset === question.dataset && item.case_id === question.case_id,
+  )?.message;
+  const error = caseError || run.error || groupErrors.join(" · ");
   message(
     "run-status",
-    `${executionStatus(run.status)} · ${run.progress.completed} of ${run.progress.total} complete${run.error ? " · " + run.error : groupErrors.length ? " · " + groupErrors.join(" · ") : ""}`,
+    `${executionStatus(run.status)} · ${run.progress.completed} of ${run.progress.total} complete${error ? " · " + error : ""}`,
     run.status === "failed",
   );
   byId("stop-benchmark").hidden = !active(run);
@@ -798,10 +936,10 @@ async function load() {
     state.runs = history.runs;
     populateQuestions();
     historyControls();
-    message("page-status");
-    const id = new URL(location.href).searchParams.get("run");
+    byId("edit-benchmark").hidden = catalog.can_run !== true;
+    const id = new URL(location.href).searchParams.get("run") || state.runs[0]?.id;
     if (id) await chooseRun(id);
-    else showPlanner();
+    else message("page-status", "No saved benchmarks yet.");
   } catch (error) {
     message("page-status", error.message, true);
     byId("retry-benchmarks").hidden = false;
@@ -1152,10 +1290,8 @@ byId("benchmark-planner").addEventListener("submit", (event) => {
   start();
 });
 byId("benchmark-mode").addEventListener("change", modeControls);
-byId("edit-benchmark").addEventListener("click", () => {
-  showPlanner();
-  byId("benchmark-question").focus();
-});
+byId("benchmark-question").addEventListener("change", modeControls);
+byId("edit-benchmark").addEventListener("click", showPlanner);
 byId("benchmark-run").addEventListener("change", (event) => {
   if (!event.target.value) return;
   history.replaceState(
@@ -1221,6 +1357,7 @@ let planTimer,
   planSequence = 0;
 function refreshPlan() {
   clearTimeout(planTimer);
+  byId("start-benchmark").disabled = true;
   const sequence = ++planSequence;
   planTimer = setTimeout(async () => {
     if (state.busy) return;
@@ -1242,7 +1379,10 @@ function refreshPlan() {
         ];
       message(
         "plan-status",
-        `${variants} variants · ${selected.repeats} repetitions${blocks.length ? " · " + blocks.join(" · ") : ""}`,
+        (selected.scope === "all"
+          ? `${plan.questions.length} questions · ${selected.repeats} repetitions · ${plan.totals.executions} executions`
+          : `${variants} variants · ${selected.repeats} repetitions`) +
+          (blocks.length ? " · " + blocks.join(" · ") : ""),
         !plan.can_start,
       );
       byId("start-benchmark").disabled = !plan.can_start;

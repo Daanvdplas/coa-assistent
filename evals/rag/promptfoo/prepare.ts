@@ -105,6 +105,8 @@ export async function prepare(
             .map((key) => [key, variables[key as keyof Variables]]),
         ),
       } as Settings;
+    if (variables.retrieval_policy)
+      throw new Error("Guided search requires a shared benchmark batch");
     if (settings.mode !== "local") continue;
     if (variables.question !== question(variables.dataset, variables.case_id))
       throw new Error("Selected question differs from frozen input");
@@ -296,7 +298,11 @@ export async function prepareBenchmarkBatch(
   const binary = realpathSync(process.env.COA_RAG_BINARY!);
   const input = join(base,"benchmark-native-input.json"), native = join(base,"native.jsonl"), modelsPath=join(base,"benchmark-embeddings.json");
   writeNew(input,{schema_version:1,execution_id:request.execution_id,dataset:first.dataset,case_id:first.case_id,
-    requests:[...selected].map(([request_id,row])=>({request_id,...(row.model?{embedding_model:row.model}:{}),config:row.config}))});
+    requests:[...selected].map(([request_id,row])=>({
+      request_id, ...(row.model ? {embedding_model:row.model} : {}),
+      ...(row.vars.retrieval_policy ? {retrieval_policy:row.vars.retrieval_policy} : {}),
+      config:row.config,
+    }))});
   const result = await execute([binary,"lab","benchmark-batch","--input",input,"--output",native,"--embedding-manifest",modelsPath,
     "--model-cache",resolve(process.env.COA_RAG_MODEL_CACHE ?? join(ROOT,".model-cache")),"--sqlite-dir",join(base,"retrieval-cache")],
     {...childEnvironment(),TOKENIZERS_PARALLELISM:"false",RAYON_NUM_THREADS:"2"},3600,ROOT);
@@ -325,7 +331,7 @@ export async function prepareBenchmarkBatch(
     const noFilters=same(record.request_filters,{}) || same(record.request_filters,{weekdays:[],environment:null,time:null});
     if (!expected || !record.batch_id.startsWith(request.execution_id+"-native-") || record.run_id!==record.batch_id+"--"+request_id ||
         record.case_id!==first.case_id || record.question!==first.question || record.dataset.corpus_sha256!==frozen.corpus_sha256 || record.dataset.as_of!==frozen.as_of ||
-        !same(record.config,expected.config) || !noFilters)
+        !same(record.config,expected.config) || record.retrieval_policy!==expected.vars.retrieval_policy || !noFilters)
       throw new Error("Native benchmark execution differs from its selected request");
     if (record.execution_status==="completed") {
       if (!record.outcome || record.outcome.query!==first.question || !same(record.outcome.config,expected.config.retrieval) ||
